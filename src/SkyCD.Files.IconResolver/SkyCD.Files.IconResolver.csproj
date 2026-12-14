@@ -15,9 +15,6 @@
         <InternalsVisibleTo Include="SkyCD.App.Tests" />
         <InternalsVisibleTo Include="SkyCD.Files.IconResolver.Tests" />
         <PackageReference Include="GirCore.Gio-2.0" Version="0.8.1" />
-        <PackageReference Include="GirCore.GdkPixbuf-2.0" Version="0.8.1" />
         <PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.8" />
-        <PackageReference Include="SkiaSharp" Version="3.119.4" />
-        <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
     </ItemGroup>
 </Project>

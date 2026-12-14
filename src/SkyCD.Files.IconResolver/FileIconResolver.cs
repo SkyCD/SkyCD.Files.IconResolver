@@ -15,15 +15,15 @@ namespace SkyCD.Files.IconResolver;
 /// <summary>Resolves desktop file icons and supplies portable icons when a desktop icon is unavailable.</summary>
 public static class FileIconResolver
 {
-    private static ConcurrentDictionary<(string Extension, int PixelSize), Lazy<byte[]?>> extensionIcons = new();
+    private static ConcurrentDictionary<(string Extension, int PixelSize), Lazy<ResolvedIcon?>> extensionIcons = new();
 
-    /// <summary>Returns a PNG for a desktop file type, using a built-in fallback when needed.</summary>
-    /// <remarks>The returned bytes are shared. The requested size is a preference for desktop icons.</remarks>
+    /// <summary>Returns the icon supplied by the desktop for a file type.</summary>
+    /// <remarks>The returned bytes are shared. The requested size is a selection hint.</remarks>
     public static ResolvedIcon? ResolveExtension(string? extension, int pixelSize = 16)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, 256);
-        return ResolveExtensionBytes(extension, pixelSize) is { } png ? new ResolvedIcon(IconFileFormat.Png, png) : null;
+        return ResolveDesktopExtension(extension, pixelSize);
     }
 
     /// <summary>Extracts the first usable icon group as an ICO file from a Windows PE file.</summary>
@@ -132,12 +132,12 @@ public static class FileIconResolver
         }
     }
 
-    private static byte[]? ResolveExtensionBytes(string? extension, int pixelSize = 16)
+    private static ResolvedIcon? ResolveDesktopExtension(string? extension, int pixelSize = 16)
     {
         var normalized = NormalizeExtension(extension);
         return Volatile.Read(ref extensionIcons)
             .GetOrAdd((normalized, pixelSize), static key =>
-                new Lazy<byte[]?>(() => ResolveExtensionUncached(key.Extension, key.PixelSize)))
+                new Lazy<ResolvedIcon?>(() => ResolveExtensionUncached(key.Extension, key.PixelSize)))
             .Value;
     }
 
@@ -154,7 +154,7 @@ public static class FileIconResolver
         return normalized.AsSpan().ContainsAny('/', '\\', '\0') ? string.Empty : normalized;
     }
 
-    private static byte[]? ResolveExtensionUncached(string extension, int pixelSize)
+    private static ResolvedIcon? ResolveExtensionUncached(string extension, int pixelSize)
     {
         IFileExtensionIconProvider? desktopProvider = null;
         if (LinuxFreeDesktopIconProvider.Instance.IsEnabled)
@@ -182,7 +182,7 @@ public static class FileIconResolver
             // Fall back gracefully if desktop icon lookup fails.
         }
 
-        return PortableExtensionIconProvider.Instance.ResolveExtensionIcon(extension, pixelSize);
+        return null;
     }
 
     /// <summary>Returns the Windows Shell icon for an existing path, when available.</summary>
@@ -190,16 +190,6 @@ public static class FileIconResolver
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, 256);
-        var png = WindowsShellIconProvider.Instance.ResolvePathIcon(path, pixelSize);
-        return png is null ? null : new ResolvedIcon(IconFileFormat.Png, png);
-    }
-
-    /// <summary>Returns built-in PNG artwork for a file type without consulting the desktop.</summary>
-    public static ResolvedIcon? ResolveFallback(string? extension, int pixelSize = 16)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, 256);
-        var png = PortableExtensionIconProvider.Instance.ResolveExtensionIcon(NormalizeExtension(extension), pixelSize);
-        return png is null ? null : new ResolvedIcon(IconFileFormat.Png, png);
+        return WindowsShellIconProvider.Instance.ResolvePathIcon(path, pixelSize);
     }
 }
