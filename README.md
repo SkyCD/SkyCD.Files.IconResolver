@@ -13,7 +13,7 @@ await foreach (ResolvedIcon icon in FileIconResolver.ExtractExecutableIconsAsync
 }
 ```
 
-File-type lookup uses desktop associations where available and returns null when none can be resolved. The requested size is a selection hint. The returned extension data is shared. Call `ClearCache` after desktop association or theme changes.
+File-type lookup uses desktop associations where available and returns null when none can be resolved. The requested size is a selection hint. Check `ResolvedIcon.Format` before decoding the data. For example, a macOS desktop lookup returns `IconFileFormat.Tiff`, while the Windows PE extraction methods return `IconFileFormat.Ico`. The returned extension data is shared. Call `ClearCache` after desktop association or theme changes.
 
 PE icon extraction reads the file without running it and works on Windows, Linux, and macOS. Unsupported files, files over 64 MiB, and files without usable icons yield no results. The range-reader overload supports callers that provide their own bounded streams. The iterator yields one ICO per usable PE icon group in resource order, preserving its original PNG or DIB frames up to 4 MiB per group. The singular method returns the first usable group. Consumers can use SkyCD.Media.Imaging for image conversion and rendering.
 

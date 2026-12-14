@@ -1,23 +1,27 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
-using SkyCD.Files.IconResolver;
 using Xunit;
 
 namespace SkyCD.Files.IconResolver.Tests;
 
 public sealed class FileIconResolverTests
 {
-    [Fact]
-    public void ResolveDesktopIcon_ReturnsOriginalSvgData()
+    [Theory]
+    [InlineData(".svg", IconFileFormat.Svg)]
+    [InlineData(".tif", IconFileFormat.Tiff)]
+    [InlineData(".tiff", IconFileFormat.Tiff)]
+    public void ResolveDesktopIcon_ReturnsOriginalDataAndFormat(string extension, IconFileFormat format)
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var icons = Path.Combine(root, "Example", "scalable", "mimetypes");
         Directory.CreateDirectory(icons);
         try
         {
-            var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16'/></svg>"u8.ToArray();
-            File.WriteAllBytes(Path.Combine(icons, "application-pdf.svg"), svg);
+            var bytes = format == IconFileFormat.Svg
+                ? "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16'/></svg>"u8.ToArray()
+                : new byte[] { 0x49, 0x49, 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+            File.WriteAllBytes(Path.Combine(icons, "application-pdf" + extension), bytes);
             var provider = new LinuxFreeDesktopIconProvider
             {
                 ForceEnable = true,
@@ -28,8 +32,8 @@ public sealed class FileIconResolverTests
 
             var icon = provider.ResolveExtensionIcon(".pdf", 48);
             Assert.NotNull(icon);
-            Assert.Equal(IconFileFormat.Svg, icon.Format);
-            Assert.Equal(svg, icon.Data.ToArray());
+            Assert.Equal(format, icon.Format);
+            Assert.Equal(bytes, icon.Data.ToArray());
         }
         finally
         {
