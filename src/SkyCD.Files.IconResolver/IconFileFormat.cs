@@ -4,5 +4,11 @@ namespace SkyCD.Files.IconResolver;
 public enum IconFileFormat
 {
     Png,
-    Ico
+    Ico,
+    Bmp,
+    Jpeg,
+    Svg,
+    Tiff,
+    Xpm,
+    WebP
 }

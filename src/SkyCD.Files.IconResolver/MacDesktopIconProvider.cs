@@ -1,5 +1,4 @@
 using System;
-using SkiaSharp;
 using System.Runtime.InteropServices;
 
 namespace SkyCD.Files.IconResolver;
@@ -10,13 +9,12 @@ internal sealed class MacDesktopIconProvider : IFileExtensionIconProvider
     private const string AppKit = "/System/Library/Frameworks/AppKit.framework/AppKit";
     private const string UniformTypeIdentifiers =
         "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
-    private const int BitmapFileTypePng = 4;
     private static readonly Lazy<bool> FrameworksLoaded = new(() =>
         NativeLibrary.TryLoad(AppKit, out _) && NativeLibrary.TryLoad(UniformTypeIdentifiers, out _));
 
     internal static MacDesktopIconProvider Instance { get; } = new();
 
-    public byte[]? ResolveExtensionIcon(string extension, int pixelSize = 16)
+    public ResolvedIcon? ResolveExtensionIcon(string extension, int pixelSize = 16)
     {
         if (!OperatingSystem.IsMacOSVersionAtLeast(12) || !FrameworksLoaded.Value)
         {
@@ -42,7 +40,7 @@ internal sealed class MacDesktopIconProvider : IFileExtensionIconProvider
 
             var path = Send(application, sel_registerName("path"));
             var image = Send(workspace, sel_registerName("iconForFile:"), path);
-            return DecodeImage(image, pixelSize);
+            return ReadNativeIcon(image);
         }
         finally
         {
@@ -50,34 +48,18 @@ internal sealed class MacDesktopIconProvider : IFileExtensionIconProvider
         }
     }
 
-    private static byte[]? DecodeImage(nint image, int pixelSize)
+    private static ResolvedIcon? ReadNativeIcon(nint image)
     {
         var tiff = Send(image, sel_registerName("TIFFRepresentation"));
-        if (tiff == 0)
+        var length = (long)Send(tiff, sel_registerName("length"));
+        if (length is <= 0 or > 16 * 1024 * 1024)
         {
             return null;
         }
 
-        var representation = Send(objc_getClass("NSBitmapImageRep"), sel_registerName("imageRepWithData:"), tiff);
-        var properties = Send(objc_getClass("NSDictionary"), sel_registerName("dictionary"));
-        var png = Send(representation, sel_registerName("representationUsingType:properties:"), BitmapFileTypePng, properties);
-        if (png == 0)
-        {
-            return null;
-        }
-
-        var data = new byte[checked((int)Send(png, sel_registerName("length")))];
-        Marshal.Copy(Send(png, sel_registerName("bytes")), data, 0, data.Length);
-        using var bitmap = SKBitmap.Decode(data);
-        if (bitmap is null)
-        {
-            return null;
-        }
-
-        var height = Math.Max(1, (int)Math.Round((double)bitmap.Height * pixelSize / bitmap.Width));
-        using var scaled = bitmap.Resize(new SKImageInfo(pixelSize, height), new SKSamplingOptions(SKFilterMode.Linear));
-        using var encoded = scaled?.Encode(SKEncodedImageFormat.Png, 100);
-        return encoded?.ToArray();
+        var bytes = new byte[length];
+        Marshal.Copy(Send(tiff, sel_registerName("bytes")), bytes, 0, bytes.Length);
+        return new ResolvedIcon(IconFileFormat.Tiff, bytes);
     }
 
     [DllImport(ObjC)]

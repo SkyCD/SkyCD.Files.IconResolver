@@ -1,11 +1,10 @@
 using System;
-using SkiaSharp;
+using Vanara.InteropServices;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using Vanara.PInvoke;
-using static Vanara.PInvoke.Gdi32;
 using static Vanara.PInvoke.Shell32;
 using static Vanara.PInvoke.ShlwApi;
 using static Vanara.PInvoke.User32;
@@ -21,7 +20,7 @@ internal sealed class WindowsShellIconProvider : IFileExtensionIconProvider
 
     public static WindowsShellIconProvider Instance { get; } = new();
 
-    public byte[]? ResolveExtensionIcon(string extension, int pixelSize = 16)
+    public ResolvedIcon? ResolveExtensionIcon(string extension, int pixelSize = 16)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -48,7 +47,7 @@ internal sealed class WindowsShellIconProvider : IFileExtensionIconProvider
         return GetShellIcon(fileExtension, isExtension: true, pixelSize);
     }
 
-    public byte[]? ResolvePathIcon(string path, int pixelSize = 16)
+    public ResolvedIcon? ResolvePathIcon(string path, int pixelSize = 16)
     {
         if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(path))
         {
@@ -74,7 +73,7 @@ internal sealed class WindowsShellIconProvider : IFileExtensionIconProvider
     }
 
     [SupportedOSPlatform("windows")]
-    private static byte[]? GetShellIcon(string pathOrExt, bool isExtension, int pixelSize)
+    private static ResolvedIcon? GetShellIcon(string pathOrExt, bool isExtension, int pixelSize)
     {
         var psfi = new SHFILEINFO();
         var flags = SHGFI.SHGFI_ICON | (pixelSize <= 16 ? SHGFI.SHGFI_SMALLICON : SHGFI.SHGFI_LARGEICON);
@@ -103,7 +102,7 @@ internal sealed class WindowsShellIconProvider : IFileExtensionIconProvider
                 }
             }
 
-            return CreateBitmapFromHIcon(psfi.hIcon);
+            return SerializeShellIcon(psfi.hIcon);
         }
         catch
         {
@@ -125,61 +124,49 @@ internal sealed class WindowsShellIconProvider : IFileExtensionIconProvider
     }
 
     [SupportedOSPlatform("windows")]
-    private static byte[]? CreateBitmapFromHIcon(HICON hIcon)
+    private static ResolvedIcon? SerializeShellIcon(HICON icon)
     {
-        using var iconInfo = new ICONINFO();
-        if (!GetIconInfo(hIcon, iconInfo))
+        var descriptor = new IconPictureDescription
+        {
+            Size = Marshal.SizeOf<IconPictureDescription>(),
+            Type = Ole32.PICTYPE.PICTYPE_ICON,
+            Icon = icon
+        };
+        var pictureId = typeof(Ole32.IPicture).GUID;
+        if (OleCreatePictureIndirect(in descriptor, in pictureId, false, out var value).Failed ||
+            value is not Ole32.IPicture picture)
         {
             return null;
         }
 
-        var hasColor = !iconInfo.hbmColor.IsNull;
-        var source = hasColor ? iconInfo.hbmColor : iconInfo.hbmMask;
-        if (source.IsNull)
+        try
         {
-            return null;
+            using var buffer = new MemoryStream();
+            using var stream = new ComStream(buffer, leaveOpen: true);
+            return picture.SaveAsFile(stream, true, out var length).Succeeded && length > 0
+                ? new ResolvedIcon(IconFileFormat.Ico, buffer.ToArray())
+                : null;
         }
-
-        var dimensions = GetObject<BITMAP>(source);
-        var width = dimensions.bmWidth;
-        var height = hasColor ? dimensions.bmHeight : dimensions.bmHeight / 2;
-        if (width <= 0 || height <= 0)
+        finally
         {
-            return null;
+            Marshal.ReleaseComObject(picture);
         }
-
-        using var dc = CreateCompatibleDC(default);
-        var pixelInfo = new BITMAPINFO(width, -height, 32);
-        // GetDIBits expects the size of the header alone, without the color table.
-        pixelInfo.bmiHeader.biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>();
-        var pixels = new byte[width * height * 4];
-        if (dc.IsInvalid ||
-            GetDIBits(dc, source, 0, (uint)height, pixels, ref pixelInfo, DIBColorMode.DIB_RGB_COLORS) == 0)
-        {
-            return null;
-        }
-
-        var hasAlpha = false;
-        for (var index = 3; index < pixels.Length; index += 4)
-        {
-            if (pixels[index] != 0)
-            {
-                hasAlpha = true;
-                break;
-            }
-        }
-
-        if (!hasAlpha)
-        {
-            for (var index = 3; index < pixels.Length; index += 4)
-            {
-                pixels[index] = 255;
-            }
-        }
-
-        using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
-        Marshal.Copy(pixels, 0, bitmap.GetPixels(), pixels.Length);
-        using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
-        return encoded?.ToArray();
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IconPictureDescription
+    {
+        public int Size;
+        public Ole32.PICTYPE Type;
+        public HICON Icon;
+        // The native PICTDESC union also holds a metafile handle with two extents.
+        private int unusedExtentX;
+        private int unusedExtentY;
+    }
+
+    [DllImport("oleaut32.dll", ExactSpelling = true)]
+    private static extern HRESULT OleCreatePictureIndirect(
+        in IconPictureDescription description, in Guid interfaceId,
+        [MarshalAs(UnmanagedType.Bool)] bool ownsHandle,
+        [MarshalAs(UnmanagedType.Interface)] out object? picture);
 }

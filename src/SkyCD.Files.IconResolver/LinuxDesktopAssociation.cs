@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 
 namespace SkyCD.Files.IconResolver;
 
@@ -10,12 +9,6 @@ internal static class LinuxDesktopAssociation
     private static readonly Lazy<bool> GioInitialized = new(() =>
     {
         Gio.Module.Initialize();
-        return true;
-    });
-
-    private static readonly Lazy<bool> PixbufInitialized = new(() =>
-    {
-        GdkPixbuf.Module.Initialize();
         return true;
     });
 
@@ -60,25 +53,5 @@ internal static class LinuxDesktopAssociation
         var file = icon.GetFile();
         using var lifetime = file as IDisposable;
         return file.GetPath() is { Length: > 0 } path ? [path] : [];
-    }
-
-    internal static byte[]? LoadSvg(string path, int pixelSize)
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            return null;
-        }
-
-        _ = PixbufInitialized.Value;
-        using var pixbuf = GdkPixbuf.Pixbuf.NewFromFileAtScale(path, pixelSize, pixelSize, preserveAspectRatio: true);
-        using var output = Gio.MemoryOutputStream.NewResizable();
-        if (pixbuf is null || !pixbuf.SaveToStreamv(output, "png", [], [], null) || !output.Close(null))
-        {
-            return null;
-        }
-
-        var data = new byte[checked((int)output.GetDataSize())];
-        Marshal.Copy(output.GetData(), data, 0, data.Length);
-        return data;
     }
 }
