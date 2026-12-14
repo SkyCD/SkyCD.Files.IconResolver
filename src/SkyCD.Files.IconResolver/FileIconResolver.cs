@@ -12,13 +12,18 @@ using SkyCD.Files.IconResolver.Parsing;
 
 namespace SkyCD.Files.IconResolver;
 
-/// <summary>Resolves desktop file icons and supplies portable icons when a desktop icon is unavailable.</summary>
+/// <summary>Resolves native desktop icons and extracts icon groups from Windows PE files.</summary>
 public static class FileIconResolver
 {
     private static ConcurrentDictionary<(string Extension, int PixelSize), Lazy<ResolvedIcon?>> extensionIcons = new();
 
     /// <summary>Returns the icon supplied by the desktop for a file type.</summary>
-    /// <remarks>The returned bytes are shared. The requested size is a selection hint.</remarks>
+    /// <remarks>
+    /// Read <see cref="ResolvedIcon.Format"/> before decoding the data. AppKit supplies
+    /// <see cref="IconFileFormat.Tiff"/> on macOS, the Windows Shell supplies <see cref="IconFileFormat.Ico"/>,
+    /// and on Linux the format follows the original theme file, including TIFF when present.
+    /// The returned bytes are shared. The requested size is a selection hint.
+    /// </remarks>
     public static ResolvedIcon? ResolveExtension(string? extension, int pixelSize = 16)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
@@ -69,7 +74,7 @@ public static class FileIconResolver
         }
     }
 
-    /// <summary>Extracts the first usable icon group from a bounded Windows PE source.</summary>
+    /// <summary>Extracts the first usable icon group as an ICO file from a bounded Windows PE source.</summary>
     public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
         long length, Func<long, int, Stream> openRange, CancellationToken cancellationToken = default)
     {
@@ -81,7 +86,7 @@ public static class FileIconResolver
         return null;
     }
 
-    /// <summary>Enumerates usable embedded icon groups from a bounded Windows PE source.</summary>
+    /// <summary>Enumerates usable embedded icon groups as ICO files from a bounded Windows PE source.</summary>
     /// <remarks>The callback opens a readable stream at the requested offset. The resolver disposes each stream.</remarks>
     public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconsAsync(
         long length, Func<long, int, Stream> openRange, CancellationToken cancellationToken = default)
