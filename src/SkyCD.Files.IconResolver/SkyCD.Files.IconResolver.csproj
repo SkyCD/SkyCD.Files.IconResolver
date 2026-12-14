@@ -5,7 +5,7 @@
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <NoWarn>$(NoWarn);1591</NoWarn>
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-        <Version>0.1.0</Version>
+        <Version>0.1.1</Version>
         <Authors>SkyCD</Authors>
         <Description>Desktop file-type icons and native Windows executable icon extraction.</Description>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>

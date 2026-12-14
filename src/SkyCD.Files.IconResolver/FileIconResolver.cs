@@ -90,19 +90,44 @@ public static class FileIconResolver
     /// <remarks>The callback opens a readable stream at the requested offset. The resolver disposes each stream.</remarks>
     public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconsAsync(
         long length, Func<long, int, Stream> openRange, CancellationToken cancellationToken = default)
+        => ExtractFromRanges(length, openRange, cancellationToken);
+
+    /// <summary>
+    /// Lazily extracts single-frame ICOs from a bounded Windows PE source. Groups retain resource order, and
+    /// frames within a group are ordered by descending declared area and then bit depth.
+    /// </summary>
+    /// <remarks>
+    /// The byte limit applies to individual group directories and frame payloads, and excludes PE structural
+    /// reads and synthesized ICO headers. The frame limit counts attempted payload reads across all groups,
+    /// including malformed payloads. Oversized or missing resources do not consume a frame attempt.
+    /// Each stream returned by <paramref name="openRange"/> is disposed by the resolver.
+    /// </remarks>
+    public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconFramesAsync(
+        long length, Func<long, int, Stream> openRange, int maximumResourceBytes, int maximumFrameReads,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumResourceBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumFrameReads);
+        return ExtractFromRanges(length, openRange, cancellationToken, maximumResourceBytes, maximumFrameReads);
+    }
+
+    private static IAsyncEnumerable<ResolvedIcon> ExtractFromRanges(
+        long length, Func<long, int, Stream> openRange, CancellationToken cancellationToken,
+        int maximumResourceBytes = int.MaxValue, int? maximumFrameReads = null)
     {
         ArgumentNullException.ThrowIfNull(openRange);
         return ExtractExecutableIconsCoreAsync(length, async (offset, buffer, token) =>
         {
             using var range = openRange(offset, buffer.Length);
             await range.ReadExactlyAsync(buffer, token).ConfigureAwait(false);
-        }, cancellationToken);
+        }, cancellationToken, maximumResourceBytes, maximumFrameReads);
     }
 
     private static async IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconsCoreAsync(
         long length,
         Func<long, Memory<byte>, CancellationToken, ValueTask> readRange,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        int maximumResourceBytes = int.MaxValue, int? maximumFrameReads = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         cancellationToken.ThrowIfCancellationRequested();
@@ -130,7 +155,8 @@ public static class FileIconResolver
             yield break;
         }
 
-        await foreach (var icon in ExecutableIconExtractor.ExtractAllAsync(source, resources, cancellationToken)
+        await foreach (var icon in ExecutableIconExtractor.ExtractAllAsync(
+            source, resources, cancellationToken, maximumResourceBytes, maximumFrameReads)
             .ConfigureAwait(false))
         {
             yield return new ResolvedIcon(IconFileFormat.Ico, icon);
