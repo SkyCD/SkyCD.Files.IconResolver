@@ -1,0 +1,51 @@
+name: File icon resolver package
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore SkyCD.Files.IconResolver.slnx --locked-mode
+      - run: dotnet format SkyCD.Files.IconResolver.slnx --verify-no-changes --no-restore --verbosity minimal
+      - run: dotnet test SkyCD.Files.IconResolver.slnx -c Release --no-restore
+      - run: dotnet pack src/SkyCD.Files.IconResolver/SkyCD.Files.IconResolver.csproj -c Release --no-restore -o artifacts
+      - name: Verify release tag
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(dotnet msbuild src/SkyCD.Files.IconResolver/SkyCD.Files.IconResolver.csproj -getProperty:PackageVersion)"
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: package
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: artifacts
+      - name: Publish to GitHub Packages
+        env:
+          NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+        run: dotnet nuget push 'artifacts/*.nupkg' --source https://nuget.pkg.github.com/SkyCD/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
