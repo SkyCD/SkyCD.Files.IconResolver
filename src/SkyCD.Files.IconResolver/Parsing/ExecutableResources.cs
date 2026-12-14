@@ -13,7 +13,7 @@ internal readonly record struct ExecutableResource(int Type, int Name, int Langu
     int Length);
 
 /// <summary>
-/// The icon, cursor and version entries of an executable's resource directory.
+/// The icon entries of an executable's resource directory.
 /// </summary>
 /// <remarks>
 /// Only the fixed-size directory nodes are read, so locating the icon entries costs a few kilobytes of source
@@ -23,20 +23,8 @@ internal readonly record struct ExecutableResource(int Type, int Name, int Langu
 /// </remarks>
 internal sealed class ExecutableResources
 {
-    /// <summary>Predefined resource type: cursor.</summary>
-    public const int Cursor = 1;
-
-    /// <summary>Predefined resource type: icon.</summary>
     public const int Icon = 3;
-
-    /// <summary>Predefined resource type: icon group.</summary>
     public const int IconGroup = 14;
-
-    /// <summary>Predefined resource type: version information.</summary>
-    public const int Version = 16;
-
-    /// <summary>Predefined resource type: application manifest.</summary>
-    public const int Manifest = 24;
 
     /// <summary>The largest single resource payload the plugin will address; larger entries are ignored.</summary>
     public const int MaximumResourceBytes = 16 * 1024 * 1024;
@@ -45,27 +33,22 @@ internal sealed class ExecutableResources
     private const uint DirectoryFlag = 0x8000_0000;
     private const int MaximumDirectoryEntries = 4096;
 
-    private ExecutableResources(
+    internal ExecutableResources(
         IReadOnlyList<ExecutableResource> iconGroups,
-        IReadOnlyList<ExecutableResource> icons,
-        ExecutableResource? version)
+        IReadOnlyList<ExecutableResource> icons)
     {
         IconGroups = iconGroups;
         Icons = icons;
-        VersionInfo = version;
     }
 
     /// <summary>The result for an image with no resource directory, or one that could not be read.</summary>
-    public static ExecutableResources Empty { get; } = new([], [], null);
+    public static ExecutableResources Empty { get; } = new([], []);
 
-    /// <summary>Every <c>RT_GROUP_ICON</c> entry, ordered by resource id.</summary>
+    /// <summary>Every <c>RT_GROUP_ICON</c> entry, in resource-directory order.</summary>
     public IReadOnlyList<ExecutableResource> IconGroups { get; }
 
-    /// <summary>Every <c>RT_ICON</c> entry, ordered by resource id.</summary>
+    /// <summary>Every <c>RT_ICON</c> entry, in resource-directory order.</summary>
     public IReadOnlyList<ExecutableResource> Icons { get; }
-
-    /// <summary>The version-information resource, preferring id 1, when the image carries one.</summary>
-    public ExecutableResource? VersionInfo { get; }
 
     /// <summary>Reads the root, type, name and language levels of the resource directory.</summary>
     public static async Task<ExecutableResources> ReadAsync(
@@ -78,7 +61,6 @@ internal sealed class ExecutableResources
 
         var groups = new List<ExecutableResource>();
         var icons = new List<ExecutableResource>();
-        var versions = new List<ExecutableResource>();
 
         if (!image.HasResources || !image.TryGetFileOffset(image.ResourceRva, out var rootOffset))
         {
@@ -90,7 +72,7 @@ internal sealed class ExecutableResources
                      .ConfigureAwait(false))
         {
             if (!type.IsDirectory || type.Id is not { } typeId ||
-                typeId is not (Cursor or Icon or IconGroup or Version))
+                typeId is not (Icon or IconGroup))
             {
                 continue;
             }
@@ -104,9 +86,8 @@ internal sealed class ExecutableResources
             foreach (var name in await ReadDirectoryAsync(source, typeOffset, limit, cancellationToken)
                          .ConfigureAwait(false))
             {
-                // Only numeric names can be matched against the icon groups' image list; named resources and
-                // named languages are skipped without reading anything.
-                if (!name.IsDirectory || name.Id is not { } id || id < 0)
+                // Icon frames use numeric IDs. An icon group can also have a string name.
+                if (!name.IsDirectory || (typeId == Icon && name.Id is null))
                 {
                     continue;
                 }
@@ -116,53 +97,32 @@ internal sealed class ExecutableResources
                     continue;
                 }
 
-                var language = SelectLanguage(
-                    await ReadDirectoryAsync(source, nameOffset, limit, cancellationToken).ConfigureAwait(false));
-                if (language is not { } leaf ||
-                    !TryResolveTreeOffset(rootOffset, leaf.Target, limit, out var dataEntryOffset))
-                {
-                    continue;
-                }
-
-                var data = await ReadDataEntryAsync(source, dataEntryOffset, limit, cancellationToken)
+                var languages = await ReadDirectoryAsync(source, nameOffset, limit, cancellationToken)
                     .ConfigureAwait(false);
-                if (data is not { } entry)
+                var preferred = typeId == IconGroup ? SelectLanguage(languages) : null;
+                foreach (var leaf in languages)
                 {
-                    continue;
-                }
+                    if (leaf.IsDirectory || leaf.Id is not { } language ||
+                        (typeId == IconGroup && leaf != preferred) ||
+                        !TryResolveTreeOffset(rootOffset, leaf.Target, limit, out var dataEntryOffset))
+                    {
+                        continue;
+                    }
 
-                if (!image.TryGetFileOffset(entry.Rva, out var dataOffset))
-                {
-                    continue;
-                }
+                    var data = await ReadDataEntryAsync(source, dataEntryOffset, limit, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (data is not { } entry || !image.TryGetFileOffset(entry.Rva, out var dataOffset))
+                    {
+                        continue;
+                    }
 
-                var resource = new ExecutableResource(typeId, id, leaf.Id ?? 0, dataOffset, entry.Size);
-                if (typeId == IconGroup)
-                {
-                    groups.Add(resource);
-                }
-                else if (typeId == Icon)
-                {
-                    icons.Add(resource);
-                }
-                else if (typeId == Version)
-                {
-                    versions.Add(resource);
+                    var resource = new ExecutableResource(typeId, name.Id ?? -1, language, dataOffset, entry.Size);
+                    (typeId == IconGroup ? groups : icons).Add(resource);
                 }
             }
         }
 
-        groups.Sort(static (left, right) => left.Name.CompareTo(right.Name));
-        icons.Sort(static (left, right) => left.Name.CompareTo(right.Name));
-
-        ExecutableResource? version = null;
-        if (versions.Count > 0)
-        {
-            version = versions.Find(candidate => candidate.Name == 1);
-            version ??= versions[0];
-        }
-
-        return new ExecutableResources(groups, icons, version);
+        return new ExecutableResources(groups, icons);
     }
 
     /// <summary>Neutral language first, then the lowest numeric id; named languages never reach here.</summary>

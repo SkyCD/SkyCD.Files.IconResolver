@@ -11,9 +11,10 @@ public sealed class FileIconResolverTests
     public void ResolveFallback_ReturnsPngAtRequestedSize()
     {
         var png = FileIconResolver.ResolveFallback(".PDF", 24);
-        Assert.True(png.HasValue);
+        Assert.NotNull(png);
+        Assert.Equal(IconFileFormat.Png, png.Format);
 
-        using var bitmap = SKBitmap.Decode(png.Value.ToArray());
+        using var bitmap = SKBitmap.Decode(png.Data.ToArray());
         Assert.NotNull(bitmap);
         Assert.Equal(24, bitmap.Width);
         Assert.Equal(24, bitmap.Height);

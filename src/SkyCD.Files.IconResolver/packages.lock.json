@@ -20,15 +20,6 @@
           "GirCore.GObject-2.0": "0.8.1"
         }
       },
-      "MetadataExtractor": {
-        "type": "Direct",
-        "requested": "[2.9.3, )",
-        "resolved": "2.9.3",
-        "contentHash": "7dBcqlPC2Zc/bsZtXnv8nCWe5h5WsLHszzHtxnpcsVy4MwlD3KQ3wVNoiYBm0a3rzt5hRwAosPvLPhlXrV5lyg==",
-        "dependencies": {
-          "XmpCore": "6.1.10.1"
-        }
-      },
       "SkiaSharp": {
         "type": "Direct",
         "requested": "[3.119.4, )",
@@ -164,11 +155,6 @@
           "Vanara.PInvoke.Gdi32": "5.0.8",
           "Vanara.PInvoke.Kernel32": "5.0.8"
         }
-      },
-      "XmpCore": {
-        "type": "Transitive",
-        "resolved": "6.1.10.1",
-        "contentHash": "/Tp2/e39e7z8hLtS4TXt0FNNZHbf5yNFfHS0/59soXlgOzZlyRZivvzWpvujyaWkTWWgecp/1nHxkuc5vntn7A=="
       }
     }
   }
