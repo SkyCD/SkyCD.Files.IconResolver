@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,7 +18,8 @@ internal static class ExecutableIconExtractor
     private const int MaximumIconBytes = 4 * 1024 * 1024;
     public static async IAsyncEnumerable<byte[]> ExtractAllAsync(
         ExecutableSource source, ExecutableResources resources,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        int maximumResourceBytes = int.MaxValue, int? maximumFrameReads = null)
     {
         var icons = new Dictionary<(int Id, int Language), ExecutableResource>();
         var firstById = new Dictionary<int, ExecutableResource>();
@@ -27,10 +29,11 @@ internal static class ExecutableIconExtractor
             firstById.TryAdd(icon.Name, icon);
         }
 
+        var frameReads = 0;
         foreach (var group in resources.IconGroups)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (group.Length > HeaderSize + GroupEntrySize * MaximumGroupEntries)
+            if (group.Length > Math.Min(maximumResourceBytes, HeaderSize + GroupEntrySize * MaximumGroupEntries))
             {
                 continue;
             }
@@ -43,7 +46,14 @@ internal static class ExecutableIconExtractor
 
             var frames = new List<(int EntryOffset, byte[] Payload)>();
             var totalBytes = 0;
-            foreach (var candidate in ReadCandidates(directory))
+            IEnumerable<IconCandidate> candidates = ReadCandidates(directory);
+            if (maximumFrameReads.HasValue)
+            {
+                candidates = candidates.OrderByDescending(candidate => candidate.Area)
+                    .ThenByDescending(candidate => candidate.BitDepth);
+            }
+
+            foreach (var candidate in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!icons.TryGetValue((candidate.ResourceId, group.Language), out var resource) &&
@@ -52,16 +62,29 @@ internal static class ExecutableIconExtractor
                     continue;
                 }
 
-                if (resource.Length != candidate.Length || resource.Length > MaximumIconBytes - totalBytes)
+                if (resource.Length != candidate.Length || resource.Length > Math.Min(maximumResourceBytes, MaximumIconBytes - totalBytes))
                 {
                     continue;
                 }
 
+                frameReads++;
                 var payload = await TryReadAsync(source, resource, cancellationToken).ConfigureAwait(false);
                 if (payload is not null && HasIconPayloadHeader(payload))
                 {
-                    frames.Add((candidate.Offset, payload));
-                    totalBytes += payload.Length;
+                    if (maximumFrameReads.HasValue)
+                    {
+                        yield return PackIcon(directory, [(candidate.Offset, payload)], payload.Length);
+                    }
+                    else
+                    {
+                        frames.Add((candidate.Offset, payload));
+                        totalBytes += payload.Length;
+                    }
+                }
+
+                if (frameReads == maximumFrameReads)
+                {
+                    yield break;
                 }
             }
 
@@ -93,7 +116,9 @@ internal static class ExecutableIconExtractor
             candidates.Add(new IconCandidate(
                 offset,
                 BinaryPrimitives.ReadUInt16LittleEndian(entry[12..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(entry[8..])));
+                BinaryPrimitives.ReadUInt32LittleEndian(entry[8..]),
+                (entry[0] == 0 ? 256 : entry[0]) * (entry[1] == 0 ? 256 : entry[1]),
+                BinaryPrimitives.ReadUInt16LittleEndian(entry[6..])));
         }
 
         return candidates;
@@ -120,7 +145,7 @@ internal static class ExecutableIconExtractor
     }
 
     private static byte[] PackIcon(
-        ReadOnlySpan<byte> directory, List<(int EntryOffset, byte[] Payload)> frames, int totalBytes)
+        ReadOnlySpan<byte> directory, IReadOnlyList<(int EntryOffset, byte[] Payload)> frames, int totalBytes)
     {
         var payloadOffset = HeaderSize + IconEntrySize * frames.Count;
         var ico = new byte[payloadOffset + totalBytes];
@@ -141,5 +166,5 @@ internal static class ExecutableIconExtractor
         return ico;
     }
 
-    private readonly record struct IconCandidate(int Offset, int ResourceId, uint Length);
+    private readonly record struct IconCandidate(int Offset, int ResourceId, uint Length, int Area, int BitDepth);
 }
