@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,31 +15,42 @@ namespace SkyCD.Files.IconResolver;
 /// <summary>Resolves desktop file icons and supplies portable icons when a desktop icon is unavailable.</summary>
 public static class FileIconResolver
 {
-    internal const int MaximumExecutableIconSize = 128;
     private static ConcurrentDictionary<(string Extension, int PixelSize), Lazy<byte[]?>> extensionIcons = new();
 
     /// <summary>Returns a PNG for a desktop file type, using a built-in fallback when needed.</summary>
     /// <remarks>The returned bytes are shared. The requested size is a preference for desktop icons.</remarks>
-    public static ReadOnlyMemory<byte>? ResolveExtension(string? extension, int pixelSize = 16)
+    public static ResolvedIcon? ResolveExtension(string? extension, int pixelSize = 16)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, 256);
-        return ResolveExtensionBytes(extension, pixelSize) is { } png ? new ReadOnlyMemory<byte>(png) : null;
+        return ResolveExtensionBytes(extension, pixelSize) is { } png ? new ResolvedIcon(IconFileFormat.Png, png) : null;
     }
 
-    /// <summary>Reads the embedded icon of a Windows PE file without executing it.</summary>
-    public static async Task<byte[]?> ExtractExecutableIconAsync(
-        string path,
-        int pixelSize = 128,
-        CancellationToken cancellationToken = default)
+    /// <summary>Extracts the first usable icon group as an ICO file from a Windows PE file.</summary>
+    public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
+        string path, CancellationToken cancellationToken = default)
+    {
+        await foreach (var icon in ExtractExecutableIconsAsync(path, cancellationToken).ConfigureAwait(false))
+        {
+            return icon;
+        }
+
+        return null;
+    }
+
+    /// <summary>Enumerates usable embedded icon groups as ICO files in resource order.</summary>
+    public static async IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconsAsync(
+        string path, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var file = File.OpenHandle(path, options: FileOptions.Asynchronous | FileOptions.RandomAccess);
-        return await ExtractExecutableIconCoreAsync(
+        await foreach (var icon in ExtractExecutableIconsCoreAsync(
             RandomAccess.GetLength(file),
             (offset, buffer, token) => ReadFileRangeAsync(file, offset, buffer, token),
-            pixelSize,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(false))
+        {
+            yield return icon;
+        }
     }
 
     private static async ValueTask ReadFileRangeAsync(
@@ -56,56 +69,66 @@ public static class FileIconResolver
         }
     }
 
-    /// <summary>Reads the embedded icon of a Windows PE file on any supported platform.</summary>
+    /// <summary>Extracts the first usable icon group from a bounded Windows PE source.</summary>
+    public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
+        long length, Func<long, int, Stream> openRange, CancellationToken cancellationToken = default)
+    {
+        await foreach (var icon in ExtractExecutableIconsAsync(length, openRange, cancellationToken).ConfigureAwait(false))
+        {
+            return icon;
+        }
+
+        return null;
+    }
+
+    /// <summary>Enumerates usable embedded icon groups from a bounded Windows PE source.</summary>
     /// <remarks>The callback opens a readable stream at the requested offset. The resolver disposes each stream.</remarks>
-    public static Task<byte[]?> ExtractExecutableIconAsync(
-        long length,
-        Func<long, int, Stream> openRange,
-        int pixelSize = 128,
-        CancellationToken cancellationToken = default)
+    public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconsAsync(
+        long length, Func<long, int, Stream> openRange, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(openRange);
-        return ExtractExecutableIconCoreAsync(length, async (offset, buffer, token) =>
+        return ExtractExecutableIconsCoreAsync(length, async (offset, buffer, token) =>
         {
             using var range = openRange(offset, buffer.Length);
             await range.ReadExactlyAsync(buffer, token).ConfigureAwait(false);
-        }, pixelSize, cancellationToken);
+        }, cancellationToken);
     }
 
-    private static async Task<byte[]?> ExtractExecutableIconCoreAsync(
+    private static async IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconsCoreAsync(
         long length,
         Func<long, Memory<byte>, CancellationToken, ValueTask> readRange,
-        int pixelSize,
-        CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
-        ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, MaximumExecutableIconSize);
         cancellationToken.ThrowIfCancellationRequested();
 
         const long maximumLength = 64L * 1024 * 1024;
         if (length > maximumLength)
         {
-            return null;
+            yield break;
         }
 
         var source = new ExecutableSource(readRange, length);
+        ExecutableResources resources;
         try
         {
             var image = await ExecutableImage.ReadAsync(source, cancellationToken).ConfigureAwait(false);
             if (!image.IsPortableExecutable || !image.HasResources)
             {
-                return null;
+                yield break;
             }
 
-            var resources = await ExecutableResources.ReadAsync(image, source, cancellationToken).ConfigureAwait(false);
-            var result = await ExecutableIconExtractor.ExtractAsync(source, resources, pixelSize, cancellationToken)
-                .ConfigureAwait(false);
-            return result.Png;
+            resources = await ExecutableResources.ReadAsync(image, source, cancellationToken).ConfigureAwait(false);
         }
         catch (ExecutableReadException)
         {
-            return null;
+            yield break;
+        }
+
+        await foreach (var icon in ExecutableIconExtractor.ExtractAllAsync(source, resources, cancellationToken)
+            .ConfigureAwait(false))
+        {
+            yield return new ResolvedIcon(IconFileFormat.Ico, icon);
         }
     }
 
@@ -163,20 +186,20 @@ public static class FileIconResolver
     }
 
     /// <summary>Returns the Windows Shell icon for an existing path, when available.</summary>
-    public static ReadOnlyMemory<byte>? ResolveWindowsPath(string path, int pixelSize = 16)
+    public static ResolvedIcon? ResolveWindowsPath(string path, int pixelSize = 16)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, 256);
         var png = WindowsShellIconProvider.Instance.ResolvePathIcon(path, pixelSize);
-        return png is null ? null : new ReadOnlyMemory<byte>(png);
+        return png is null ? null : new ResolvedIcon(IconFileFormat.Png, png);
     }
 
     /// <summary>Returns built-in PNG artwork for a file type without consulting the desktop.</summary>
-    public static ReadOnlyMemory<byte>? ResolveFallback(string? extension, int pixelSize = 16)
+    public static ResolvedIcon? ResolveFallback(string? extension, int pixelSize = 16)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, 256);
         var png = PortableExtensionIconProvider.Instance.ResolveExtensionIcon(NormalizeExtension(extension), pixelSize);
-        return png is null ? null : new ReadOnlyMemory<byte>(png);
+        return png is null ? null : new ResolvedIcon(IconFileFormat.Png, png);
     }
 }

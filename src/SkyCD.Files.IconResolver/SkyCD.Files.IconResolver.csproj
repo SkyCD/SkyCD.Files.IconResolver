@@ -5,7 +5,7 @@
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
         <Version>0.1.0</Version>
         <Authors>SkyCD</Authors>
-        <Description>Desktop file-type icons and portable executable icons as PNG data.</Description>
+        <Description>Desktop file-type icons and native Windows executable icon extraction.</Description>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <RepositoryUrl>https://github.com/SkyCD/SkyCD.Files.IconResolver</RepositoryUrl>
@@ -13,11 +13,11 @@
     <ItemGroup>
         <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
         <InternalsVisibleTo Include="SkyCD.App.Tests" />
+        <InternalsVisibleTo Include="SkyCD.Files.IconResolver.Tests" />
         <PackageReference Include="GirCore.Gio-2.0" Version="0.8.1" />
         <PackageReference Include="GirCore.GdkPixbuf-2.0" Version="0.8.1" />
         <PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.8" />
         <PackageReference Include="SkiaSharp" Version="3.119.4" />
         <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
-        <PackageReference Include="MetadataExtractor" Version="2.9.3" />
     </ItemGroup>
 </Project>

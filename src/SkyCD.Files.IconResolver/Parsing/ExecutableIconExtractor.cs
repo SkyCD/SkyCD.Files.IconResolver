@@ -1,234 +1,145 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-using MetadataExtractor;
-using MetadataExtractor.Formats.Ico;
 using SkyCD.Files.IconResolver.Exceptions;
-using SkyCD.Files.IconResolver.Export;
-using SkyCD.Files.IconResolver.Models;
 
 namespace SkyCD.Files.IconResolver.Parsing;
 
-/// <summary>
-/// Walks an executable's icon groups, decodes the largest image of the first usable group and encodes it.
-/// </summary>
-/// <remarks>
-/// The largest image is chosen from the sizes the group declares, before any pixel is read, so the most
-/// detailed icon is found without decoding every size. A group or image that is damaged only removes that
-/// candidate: the next image and the next group are still tried, and an executable whose icons are all broken
-/// simply produces no preview.
-/// </remarks>
 internal static class ExecutableIconExtractor
 {
-    private const int MaxIconBytes = 4 * 1024 * 1024;
-    private const int MaxIndexedIconImages = 64;
-    private const int MaxPngBytes = 1024 * 1024;
-    private const int MaximumIconPixels = 256 * 256;
-
-    /// <summary>An icon directory caps its declared size at 256 pixels, which is what a zero field means.</summary>
-    public const int LargestDeclaredSize = 256;
-
-    /// <summary>One icon candidate as the group describes it.</summary>
-    public readonly record struct IconCandidate(int ImageIndex, int Width, int Height, int BitCount);
-
-    /// <summary>The result of one extraction: the encoded PNG or the facts explaining that there is none.</summary>
-    public sealed record IconExtraction(byte[]? Png, int ImageCount, int LargestWidth, int LargestHeight)
+    private const int HeaderSize = 6;
+    private const int GroupEntrySize = 14;
+    private const int IconEntrySize = 16;
+    private const int MaximumGroupEntries = 256;
+    private const int MaximumIconBytes = 4 * 1024 * 1024;
+    public static async IAsyncEnumerable<byte[]> ExtractAllAsync(
+        ExecutableSource source, ExecutableResources resources,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        public static IconExtraction None(int imageCount = 0, int largestWidth = 0, int largestHeight = 0) =>
-            new(null, imageCount, largestWidth, largestHeight);
-    }
-
-    /// <summary>
-    /// Extracts the preview. Every condition that means "this file has no usable icon" is reported rather than
-    /// thrown; cancellation and the host's source-budget errors still propagate.
-    /// </summary>
-    public static async Task<IconExtraction> ExtractAsync(
-        ExecutableSource source,
-        ExecutableResources resources,
-        int pixelSize,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(resources);
-
-
-        var icons = new Dictionary<int, ExecutableResource>();
+        var icons = new Dictionary<(int Id, int Language), ExecutableResource>();
+        var firstById = new Dictionary<int, ExecutableResource>();
         foreach (var icon in resources.Icons)
         {
-            icons.TryAdd(icon.Name, icon);
+            icons.TryAdd((icon.Name, icon.Language), icon);
+            firstById.TryAdd(icon.Name, icon);
         }
-
-        var examined = 0;
-        var largestWidth = 0;
-        var largestHeight = 0;
-        var imageCount = 0;
 
         foreach (var group in resources.IconGroups)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (group.Length > MaxIconBytes)
+            if (group.Length > HeaderSize + GroupEntrySize * MaximumGroupEntries)
             {
                 continue;
             }
 
-            byte[] directory;
-            try
-            {
-                directory = await source.ReadAsync(group.DataOffset, group.Length, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (ExecutableReadException)
+            var directory = await TryReadAsync(source, group, cancellationToken).ConfigureAwait(false);
+            if (directory is null)
             {
                 continue;
             }
 
-            var candidates = ParseGroup(directory);
-            if (candidates is null || candidates.Count == 0)
+            var frames = new List<(int EntryOffset, byte[] Payload)>();
+            var totalBytes = 0;
+            foreach (var candidate in ReadCandidates(directory))
             {
-                continue;
-            }
-
-            imageCount = Math.Max(imageCount, candidates.Count);
-            foreach (var candidate in candidates)
-            {
-                largestWidth = Math.Max(largestWidth, candidate.Width);
-                largestHeight = Math.Max(largestHeight, candidate.Height);
-            }
-
-            // Largest declared image first; resource ids are the group's one-based index into the icon list.
-            candidates.Sort(static (left, right) =>
-            {
-                var area = ((long)right.Width * right.Height).CompareTo((long)left.Width * left.Height);
-                return area != 0 ? area : right.BitCount.CompareTo(left.BitCount);
-            });
-
-            foreach (var candidate in candidates)
-            {
-                if (examined >= MaxIndexedIconImages)
-                {
-                    break;
-                }
-
-                if (!icons.TryGetValue(candidate.ImageIndex, out var resource) ||
-                    resource.Length > MaxIconBytes)
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!icons.TryGetValue((candidate.ResourceId, group.Language), out var resource) &&
+                    !firstById.TryGetValue(candidate.ResourceId, out resource))
                 {
                     continue;
                 }
 
-                examined++;
-                byte[] data;
-                try
-                {
-                    data = await source.ReadAsync(resource.DataOffset, resource.Length, cancellationToken)
-                        .ConfigureAwait(false);
-                }
-                catch (ExecutableReadException)
+                if (resource.Length != candidate.Length || resource.Length > MaximumIconBytes - totalBytes)
                 {
                     continue;
                 }
 
-                var png = TryDecode(data, pixelSize);
-                if (png is not null)
+                var payload = await TryReadAsync(source, resource, cancellationToken).ConfigureAwait(false);
+                if (payload is not null && HasIconPayloadHeader(payload))
                 {
-                    return new IconExtraction(png, imageCount, largestWidth, largestHeight);
+                    frames.Add((candidate.Offset, payload));
+                    totalBytes += payload.Length;
                 }
+            }
+
+            if (frames.Count > 0)
+            {
+                yield return PackIcon(directory, frames, totalBytes);
             }
         }
-
-        return IconExtraction.None(imageCount, largestWidth, largestHeight);
     }
 
-    /// <summary>
-    /// Reads an icon group through MetadataExtractor: the 14-byte group records are reassembled
-    /// into a payload-free ICO directory (declared sizes move over verbatim), so candidate
-    /// selection costs no pixel reads. An entry the reader reports with no bytes is skipped the
-    /// same way a zero-length group entry used to be; pixel decoding itself stays in SkiaSharp.
-    /// </summary>
-    internal static List<IconCandidate>? ParseGroup(ReadOnlySpan<byte> directory)
+    private static List<IconCandidate> ReadCandidates(ReadOnlySpan<byte> directory)
     {
-        if (directory.Length < 6)
+        var candidates = new List<IconCandidate>();
+        if (directory.Length < HeaderSize || BinaryPrimitives.ReadUInt32LittleEndian(directory) != 0x0001_0000)
         {
-            return null;
+            return candidates;
         }
 
-        var count = BitConverter.ToUInt16(directory.Slice(4, 2));
-        if (count is 0 or > 256 || directory.Length < 6 + (count * 14))
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(directory[4..]);
+        if (count > MaximumGroupEntries || directory.Length < HeaderSize + count * GroupEntrySize)
         {
-            return null;
+            return candidates;
         }
 
-        var ico = new byte[6 + (count * 16)];
-        directory[..6].CopyTo(ico);
         for (var index = 0; index < count; index++)
         {
-            var entry = directory.Slice(6 + (index * 14), 14);
-            var target = ico.AsSpan(6 + (index * 16), 16);
-            entry[..8].CopyTo(target);
-            entry.Slice(8, 4).CopyTo(target[8..]);
-        }
-
-        IReadOnlyList<MetadataExtractor.Directory> directories;
-        try
-        {
-            directories = IcoMetadataReader.ReadMetadata(new MemoryStream(ico));
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return null;
-        }
-
-        var candidates = new List<IconCandidate>(directories.Count);
-        var imageIndex = 0;
-        foreach (var image in directories.OfType<IcoDirectory>())
-        {
-            imageIndex++;
-            if (!TryToInt(image.GetObject(IcoDirectory.TagImageSizeBytes), out var size) || size == 0)
-            {
-                continue;
-            }
-
+            var offset = HeaderSize + index * GroupEntrySize;
+            var entry = directory[offset..];
             candidates.Add(new IconCandidate(
-                imageIndex,
-                TryToInt(image.GetObject(IcoDirectory.TagImageWidth), out var width) && width > 0 ? width : LargestDeclaredSize,
-                TryToInt(image.GetObject(IcoDirectory.TagImageHeight), out var height) && height > 0 ? height : LargestDeclaredSize,
-                TryToInt(image.GetObject(IcoDirectory.TagBitsPerPixel), out var bits) ? bits : 0));
+                offset,
+                BinaryPrimitives.ReadUInt16LittleEndian(entry[12..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(entry[8..])));
         }
 
         return candidates;
     }
 
-    private static bool TryToInt(object? value, out int result)
-    {
-        result = value switch
-        {
-            int i => i,
-            uint u when u <= int.MaxValue => (int)u,
-            long l when l is >= int.MinValue and <= int.MaxValue => (int)l,
-            ulong ul when ul <= int.MaxValue => (int)ul,
-            short s => s,
-            ushort us => us,
-            byte b => b,
-            sbyte sb => sb,
-            _ => 0,
-        };
-
-        return value is int or uint or long or ulong or short or ushort or byte or sbyte;
-    }
-
-    private static byte[]? TryDecode(byte[] data, int pixelSize)
+    private static async Task<byte[]?> TryReadAsync(
+        ExecutableSource source, ExecutableResource resource, CancellationToken cancellationToken)
     {
         try
         {
-            var icon = ExecutableIconDecoder.Decode(data, MaximumIconPixels);
-            return ExecutableIconEncoder.TryEncode(icon, pixelSize, MaxPngBytes);
+            return await source.ReadAsync(resource.DataOffset, resource.Length, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (ExecutableReadException)
         {
-            // A damaged image, an unsupported bitmap depth, a bomb or an oversized encode is simply no icon.
             return null;
         }
     }
+
+    private static bool HasIconPayloadHeader(ReadOnlySpan<byte> payload)
+    {
+        ReadOnlySpan<byte> pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+        return (payload.Length >= 33 && payload.StartsWith(pngSignature)) ||
+            (payload.Length >= 40 && BinaryPrimitives.ReadUInt32LittleEndian(payload) is 40 or 52 or 56 or 108 or 124);
+    }
+
+    private static byte[] PackIcon(
+        ReadOnlySpan<byte> directory, List<(int EntryOffset, byte[] Payload)> frames, int totalBytes)
+    {
+        var payloadOffset = HeaderSize + IconEntrySize * frames.Count;
+        var ico = new byte[payloadOffset + totalBytes];
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(2), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(4), (ushort)frames.Count);
+
+        for (var index = 0; index < frames.Count; index++)
+        {
+            var (entryOffset, payload) = frames[index];
+            var entry = ico.AsSpan(HeaderSize + index * IconEntrySize, IconEntrySize);
+            directory.Slice(entryOffset, 8).CopyTo(entry);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], (uint)payload.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[12..], (uint)payloadOffset);
+            payload.CopyTo(ico.AsSpan(payloadOffset));
+            payloadOffset += payload.Length;
+        }
+
+        return ico;
+    }
+
+    private readonly record struct IconCandidate(int Offset, int ResourceId, uint Length);
 }
