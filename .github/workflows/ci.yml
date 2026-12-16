@@ -31,9 +31,20 @@ jobs:
           path: artifacts/*.nupkg
           if-no-files-found: error
 
+  required-checks:
+    name: Required checks
+    if: always()
+    needs: [package]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to pass
+        env:
+          PACKAGE_RESULT: ${{ needs.package.result }}
+        run: test "$PACKAGE_RESULT" = success
+
   publish:
     if: github.ref_type == 'tag'
-    needs: package
+    needs: [package, required-checks]
     runs-on: ubuntu-latest
     permissions:
       packages: write
