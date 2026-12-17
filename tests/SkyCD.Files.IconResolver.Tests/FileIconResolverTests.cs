@@ -8,6 +8,8 @@ namespace SkyCD.Files.IconResolver.Tests;
 public sealed class FileIconResolverTests
 {
     [Theory]
+    [InlineData(".png", IconFileFormat.Png)]
+    [InlineData(".jpg", IconFileFormat.Jpeg)]
     [InlineData(".svg", IconFileFormat.Svg)]
     [InlineData(".tif", IconFileFormat.Tiff)]
     [InlineData(".tiff", IconFileFormat.Tiff)]
