@@ -108,7 +108,6 @@ The build settings live in the project files rather than a shared props file: ea
 - Commit messages begin with the issue number in brackets, for example `[11] Restructure the README with badges and standard sections`.
 - Before committing, run `dotnet format SkyCD.Files.IconResolver.slnx --verify-no-changes`.
 - PRs target `main`, start with `Fixes #<issue-number>: <issue title>`, and list which commands from Testing & Quality you ran.
-- New NuGet dependencies must pass the SkyCD license gate, which accepts permissive licenses and rejects GPL, LGPL, AGPL, SSPL-1.0 and CC-BY-NC: https://github.com/SkyCD/SkyCD/blob/main/docs/legal/dependency-policy.md.
 
 The repository is BSD-2-Clause, copyright 2004 MekDrop, and that text is packed with the assembly. Material under other terms is in the section below.
 
