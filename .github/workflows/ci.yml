@@ -2,19 +2,37 @@ name: File icon resolver package
 
 on:
   pull_request:
-    paths-ignore:
-      - '**/*.md'
-      - 'LICENSE'
-      - 'docs/**'
   push:
     branches: [main]
     tags: ['v*']
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs-only: ${{ steps.detect.outputs.docs-only }}
+    steps:
+      - name: Detect documentation-only pull request
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docs_only=false
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename')
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq '^(docs/|.*\.md$|LICENSE$)'; then
+              docs_only=true
+            fi
+          fi
+          echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
+
   package:
+    needs: [changes]
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -38,13 +56,21 @@ jobs:
   required-checks:
     name: Required checks
     if: always()
-    needs: [package]
+    needs: [changes, package]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to pass
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
           PACKAGE_RESULT: ${{ needs.package.result }}
-        run: test "$PACKAGE_RESULT" = success
+          DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
+        run: |
+          test "$CHANGES_RESULT" = success
+          if [ "$DOCS_ONLY" = true ]; then
+            test "$PACKAGE_RESULT" = skipped
+          else
+            test "$PACKAGE_RESULT" = success
+          fi
 
   publish:
     if: github.ref_type == 'tag'
