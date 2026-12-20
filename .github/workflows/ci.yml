@@ -39,13 +39,13 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: dotnet restore SkyCD.Files.IconResolver.slnx --locked-mode
-      - run: dotnet format SkyCD.Files.IconResolver.slnx --verify-no-changes --no-restore --verbosity minimal
-      - run: dotnet test SkyCD.Files.IconResolver.slnx -c Release --no-restore
-      - run: dotnet pack src/SkyCD.Files.IconResolver/SkyCD.Files.IconResolver.csproj -c Release --no-restore -o artifacts
+      - run: dotnet restore SkyCD.IO.IconResolver.slnx --locked-mode
+      - run: dotnet format SkyCD.IO.IconResolver.slnx --verify-no-changes --no-restore --verbosity minimal
+      - run: dotnet test SkyCD.IO.IconResolver.slnx -c Release --no-restore
+      - run: dotnet pack src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -c Release --no-restore -o artifacts
       - name: Verify release tag
         if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "v$(dotnet msbuild src/SkyCD.Files.IconResolver/SkyCD.Files.IconResolver.csproj -getProperty:PackageVersion)"
+        run: test "$GITHUB_REF_NAME" = "v$(dotnet msbuild src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -getProperty:PackageVersion)"
       - uses: actions/upload-artifact@v7
         if: github.ref_type == 'tag'
         with:
