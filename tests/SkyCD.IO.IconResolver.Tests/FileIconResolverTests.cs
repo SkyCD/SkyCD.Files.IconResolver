@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -39,6 +40,27 @@ public sealed class FileIconResolverTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public void ResolveExtension_ReturnsNativeTiffOnMacOS()
+    {
+        if (!OperatingSystem.IsMacOSVersionAtLeast(12))
+        {
+            return;
+        }
+
+        Assert.True(NativeLibrary.TryLoad("/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit", out var appKit),
+            "AppKit must be loadable on macOS.");
+        Assert.True(NativeLibrary.TryLoad("/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers", out var uniformTypes),
+            "UniformTypeIdentifiers must be loadable on macOS.");
+        NativeLibrary.Free(appKit);
+        NativeLibrary.Free(uniformTypes);
+
+        var icon = MacDesktopIconProvider.Instance.ResolveExtensionIcon("txt", 32);
+        Assert.NotNull(icon);
+        Assert.Equal(IconFileFormat.Tiff, icon.Format);
+        Assert.False(icon.Data.IsEmpty);
     }
 
     [Fact]

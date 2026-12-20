@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 jobs:
   license-compliance:
@@ -24,8 +23,6 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Restore dependency metadata
-        env:
-          NuGetPackageSourceCredentials_skycd: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic
         shell: bash
         run: |
           set -euo pipefail
