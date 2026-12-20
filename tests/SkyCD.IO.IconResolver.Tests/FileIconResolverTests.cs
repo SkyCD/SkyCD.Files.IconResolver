@@ -42,6 +42,20 @@ public sealed class FileIconResolverTests
     }
 
     [Fact]
+    public void ResolveExtension_ReturnsNativeTiffOnMacOS()
+    {
+        if (!OperatingSystem.IsMacOSVersionAtLeast(12))
+        {
+            return;
+        }
+
+        var icon = FileIconResolver.ResolveExtension(".txt", 32);
+        Assert.NotNull(icon);
+        Assert.Equal(IconFileFormat.Tiff, icon.Format);
+        Assert.False(icon.Data.IsEmpty);
+    }
+
+    [Fact]
     public async Task ExtractExecutableIconAsync_ReturnsNullForNonExecutable()
     {
         var data = new byte[128];

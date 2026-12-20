@@ -1,6 +1,7 @@
 [![License](https://img.shields.io/badge/license-BSD--2--Clause%20%2B%20MIT-blue?style=flat-square&logo=opensourceinitiative&logoColor=white)](https://github.com/SkyCD/SkyCD.IO.IconResolver/blob/main/LICENSE)
 [![Release](https://img.shields.io/github/v/tag/SkyCD/SkyCD.IO.IconResolver?style=flat-square&sort=semver&logo=github&logoColor=white&label=release&color=brightgreen)](https://github.com/SkyCD/SkyCD.IO.IconResolver/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/SkyCD/SkyCD.IO.IconResolver/ci.yml?style=flat-square&branch=main&logo=github&logoColor=white&label=build)](https://github.com/SkyCD/SkyCD.IO.IconResolver/actions/workflows/ci.yml?branch=main)
+[![NuGet downloads](https://img.shields.io/nuget/dt/SkyCD.IO.IconResolver?style=flat-square&logo=nuget&logoColor=white&label=NuGet%20downloads)](https://www.nuget.org/packages/SkyCD.IO.IconResolver)
 [![.NET](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FSkyCD%2FSkyCD.IO.IconResolver%2Fmain%2Fsrc%2FSkyCD.IO.IconResolver%2FSkyCD.IO.IconResolver.csproj&query=%2F%2FTargetFramework%5B1%5D&label=.NET&color=512BD4&logo=dotnet&logoColor=white)](https://learn.microsoft.com/en-us/dotnet/core/versions/)
 
 # SkyCD.IO.IconResolver
@@ -15,13 +16,12 @@ This library decides which small picture stands next to a file. It asks the oper
 
 ## Installation
 
-### From the SkyCD NuGet feed
+### From NuGet.org
 
-Packages are published to GitHub Packages when a `v*` tag is pushed; the renamed package starts at `v0.1.2`. GitHub Packages needs a personal access token with `read:packages` even for public packages, so pass credentials when you add the source. In a consuming project, package source mapping can scope that source to `SkyCD.*` ids so no other package id resolves through it.
+The package is published to [NuGet.org](https://www.nuget.org/packages/SkyCD.IO.IconResolver) through Trusted Publishing.
 
-```powershell
-dotnet nuget add source https://nuget.pkg.github.com/SkyCD/index.json --name skycd
-dotnet add package SkyCD.IO.IconResolver --version 0.1.2
+```sh
+dotnet add package SkyCD.IO.IconResolver --version 0.1.3
 ```
 
 ### From source
@@ -96,7 +96,7 @@ dotnet test SkyCD.IO.IconResolver.slnx -c Release --no-restore
 dotnet pack src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -c Release --no-restore -o artifacts
 ```
 
-`.github/workflows/ci.yml`, displayed as "File icon resolver package", runs on pull requests and on pushes to `main` and to `v*` tags. Both jobs run on `ubuntu-latest`, so there is no Windows or macOS runner in the matrix, and `actions/setup-dotnet@v6` installs the .NET SDK version it pins. Tests use xUnit 2.9.3 with `Microsoft.NET.Test.Sdk` 18.11.0: five test methods, nine cases counting the `[Theory]` rows, in `tests/SkyCD.IO.IconResolver.Tests`. The desktop test drives the Linux provider with an enabled flag, an injected theme name, search directory and icon-name hook, and asserts byte-for-byte preservation, and the group tests build synthetic resource directories and assert exactly which byte ranges are opened, including malformed candidates and early disposal of the enumerator. Two further gates exist on tags: the build fails unless the tag equals `v$(dotnet msbuild src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -getProperty:PackageVersion)`, and the nupkg is then pushed to `https://nuget.pkg.github.com/SkyCD/index.json` with `--skip-duplicate`. There is no SBOM gate or warnings-as-errors setting in this workflow; `NoWarn` keeps 1591 off so undocumented internal members do not fail the documentation build.
+`.github/workflows/ci.yml`, displayed as "File icon resolver package", runs on pull requests and on pushes to `main` and to `v*` tags. The package job runs on Linux, Windows and macOS ARM64, and `actions/setup-dotnet@v6` installs the .NET SDK version it pins. Tests use xUnit 2.9.3 with `Microsoft.NET.Test.Sdk` 18.11.0: six test methods, ten cases counting the `[Theory]` rows, in `tests/SkyCD.IO.IconResolver.Tests`. On macOS, the native test must return TIFF data for a text file association. The desktop test drives the Linux provider with an enabled flag, an injected theme name, search directory and icon-name hook, and asserts byte-for-byte preservation, and the group tests build synthetic resource directories and assert exactly which byte ranges are opened, including malformed candidates and early disposal of the enumerator. Two further gates exist on tags: the build fails unless the tag equals `v$(dotnet msbuild src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -getProperty:PackageVersion)`, and the nupkg is then pushed to NuGet.org using Trusted Publishing with `--skip-duplicate`. There is no SBOM gate or warnings-as-errors setting in this workflow; `NoWarn` keeps 1591 off so undocumented internal members do not fail the documentation build.
 
 The build settings live in the project files rather than a shared props file: each project sets its own `TargetFramework`, `Nullable` and `RestorePackagesWithLockFile`, and the library adds `GenerateDocumentationFile`, which is why the package carries XML documentation. Both projects commit a `packages.lock.json` with resolved versions and content hashes, and CI restores against them with `--locked-mode`; the library's lock file covers the two direct references, `GirCore.Gio-2.0` at 0.8.1 and `Vanara.PInvoke.Shell32` at 5.0.8, plus the twelve transitive packages they pull in. The library project declares no project reference and no package reference to a UI toolkit or an image codec, so nothing here depends on a host application or the plugin SDK. Neither project sets `ImplicitUsings`, so every source file lists its own `using` directives. The test assembly reaches the internal providers, the PE reader and the resource walk through `InternalsVisibleTo`, which the library project grants only to `SkyCD.IO.IconResolver.Tests` and `SkyCD.App.Tests`; the second name is the consuming application's own test project, not a package this repository depends on.
 
