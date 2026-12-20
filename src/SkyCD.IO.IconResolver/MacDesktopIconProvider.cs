@@ -1,0 +1,88 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace SkyCD.IO.IconResolver;
+
+internal sealed class MacDesktopIconProvider : IFileExtensionIconProvider
+{
+    private const string ObjC = "/usr/lib/libobjc.A.dylib";
+    private const string AppKit = "/System/Library/Frameworks/AppKit.framework/AppKit";
+    private const string UniformTypeIdentifiers =
+        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
+    private static readonly Lazy<bool> FrameworksLoaded = new(() =>
+        NativeLibrary.TryLoad(AppKit, out _) && NativeLibrary.TryLoad(UniformTypeIdentifiers, out _));
+
+    internal static MacDesktopIconProvider Instance { get; } = new();
+
+    public ResolvedIcon? ResolveExtensionIcon(string extension, int pixelSize = 16)
+    {
+        if (!OperatingSystem.IsMacOSVersionAtLeast(12) || !FrameworksLoaded.Value)
+        {
+            return null;
+        }
+
+        var pool = objc_autoreleasePoolPush();
+        try
+        {
+            var suffix = SendUtf8(objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), extension);
+            var contentType = Send(objc_getClass("UTType"), sel_registerName("typeWithFilenameExtension:"), suffix);
+            if (contentType == 0)
+            {
+                return null;
+            }
+
+            var workspace = Send(objc_getClass("NSWorkspace"), sel_registerName("sharedWorkspace"));
+            var application = Send(workspace, sel_registerName("URLForApplicationToOpenContentType:"), contentType);
+            if (application == 0)
+            {
+                return null;
+            }
+
+            var path = Send(application, sel_registerName("path"));
+            var image = Send(workspace, sel_registerName("iconForFile:"), path);
+            return ReadNativeIcon(image);
+        }
+        finally
+        {
+            objc_autoreleasePoolPop(pool);
+        }
+    }
+
+    private static ResolvedIcon? ReadNativeIcon(nint image)
+    {
+        var tiff = Send(image, sel_registerName("TIFFRepresentation"));
+        var length = (long)Send(tiff, sel_registerName("length"));
+        if (length is <= 0 or > 16 * 1024 * 1024)
+        {
+            return null;
+        }
+
+        var bytes = new byte[length];
+        Marshal.Copy(Send(tiff, sel_registerName("bytes")), bytes, 0, bytes.Length);
+        return new ResolvedIcon(IconFileFormat.Tiff, bytes);
+    }
+
+    [DllImport(ObjC)]
+    private static extern nint objc_autoreleasePoolPush();
+
+    [DllImport(ObjC)]
+    private static extern void objc_autoreleasePoolPop(nint pool);
+
+    [DllImport(ObjC)]
+    private static extern nint objc_getClass(string name);
+
+    [DllImport(ObjC)]
+    private static extern nint sel_registerName(string name);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern nint Send(nint receiver, nint selector);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern nint Send(nint receiver, nint selector, nint argument);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern nint Send(nint receiver, nint selector, nint first, nint second);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern nint SendUtf8(nint receiver, nint selector, [MarshalAs(UnmanagedType.LPUTF8Str)] string argument);
+}

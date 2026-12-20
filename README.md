@@ -1,10 +1,9 @@
-[![License](https://img.shields.io/badge/license-BSD--2--Clause%20%2B%20MIT-blue?style=flat-square&logo=opensourceinitiative&logoColor=white)](https://github.com/SkyCD/SkyCD.Files.IconResolver/blob/main/LICENSE)
-[![Release](https://img.shields.io/github/v/tag/SkyCD/SkyCD.Files.IconResolver?style=flat-square&sort=semver&logo=github&logoColor=white&label=release&color=brightgreen)](https://github.com/SkyCD/SkyCD.Files.IconResolver/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/SkyCD/SkyCD.Files.IconResolver/ci.yml?style=flat-square&branch=main&logo=github&logoColor=white&label=build)](https://github.com/SkyCD/SkyCD.Files.IconResolver/actions/workflows/ci.yml?branch=main)
-[![NuGet downloads](https://img.shields.io/nuget/dt/SkyCD.Files.IconResolver?style=flat-square&logo=nuget&logoColor=white&label=NuGet%20downloads)](https://www.nuget.org/packages/SkyCD.Files.IconResolver)
-[![.NET](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FSkyCD%2FSkyCD.Files.IconResolver%2Fmain%2Fsrc%2FSkyCD.Files.IconResolver%2FSkyCD.Files.IconResolver.csproj&query=%2F%2FTargetFramework%5B1%5D&label=.NET&color=512BD4&logo=dotnet&logoColor=white)](https://learn.microsoft.com/en-us/dotnet/core/versions/)
+[![License](https://img.shields.io/badge/license-BSD--2--Clause%20%2B%20MIT-blue?style=flat-square&logo=opensourceinitiative&logoColor=white)](https://github.com/SkyCD/SkyCD.IO.IconResolver/blob/main/LICENSE)
+[![Release](https://img.shields.io/github/v/tag/SkyCD/SkyCD.IO.IconResolver?style=flat-square&sort=semver&logo=github&logoColor=white&label=release&color=brightgreen)](https://github.com/SkyCD/SkyCD.IO.IconResolver/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/SkyCD/SkyCD.IO.IconResolver/ci.yml?style=flat-square&branch=main&logo=github&logoColor=white&label=build)](https://github.com/SkyCD/SkyCD.IO.IconResolver/actions/workflows/ci.yml?branch=main)
+[![.NET](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FSkyCD%2FSkyCD.IO.IconResolver%2Fmain%2Fsrc%2FSkyCD.IO.IconResolver%2FSkyCD.IO.IconResolver.csproj&query=%2F%2FTargetFramework%5B1%5D&label=.NET&color=512BD4&logo=dotnet&logoColor=white)](https://learn.microsoft.com/en-us/dotnet/core/versions/)
 
-# SkyCD.Files.IconResolver
+# SkyCD.IO.IconResolver
 
 This library decides which small picture stands next to a file. It asks the operating system what an extension means, through the icon theme on Linux, the file associations and shell on Windows, and the type database on macOS, and for Windows programs it opens the executable and takes the icon out of the file rather than running it. A caller on Windows, Linux or macOS gets the same shape of answer every time: a format name plus the encoded bytes, which it then decodes and draws itself. It does this without pulling a user-interface toolkit into the consuming project.
 
@@ -18,11 +17,11 @@ This library decides which small picture stands next to a file. It asks the oper
 
 ### From the SkyCD NuGet feed
 
-Packages are published to GitHub Packages when a `v*` tag is pushed; `v0.1.1` is the newest tag and there is no GitHub release. GitHub Packages needs a personal access token with `read:packages` even for public packages, so pass credentials when you add the source. In a consuming project, package source mapping can scope that source to `SkyCD.*` ids so no other package id resolves through it.
+Packages are published to GitHub Packages when a `v*` tag is pushed; the renamed package starts at `v0.1.2`. GitHub Packages needs a personal access token with `read:packages` even for public packages, so pass credentials when you add the source. In a consuming project, package source mapping can scope that source to `SkyCD.*` ids so no other package id resolves through it.
 
 ```powershell
 dotnet nuget add source https://nuget.pkg.github.com/SkyCD/index.json --name skycd
-dotnet add package SkyCD.Files.IconResolver --version 0.1.1
+dotnet add package SkyCD.IO.IconResolver --version 0.1.2
 ```
 
 ### From source
@@ -30,10 +29,10 @@ dotnet add package SkyCD.Files.IconResolver --version 0.1.1
 You need the current .NET SDK; the repository has no submodules, no native build step and no `global.json`. The project builds managed code only and ships no native assets of its own, but the Linux desktop path needs the GIO and GLib shared libraries at run time, and the macOS path needs the AppKit and UniformTypeIdentifiers frameworks.
 
 ```powershell
-git clone https://github.com/SkyCD/SkyCD.Files.IconResolver
-cd SkyCD.Files.IconResolver
-dotnet restore SkyCD.Files.IconResolver.slnx --locked-mode
-dotnet pack src/SkyCD.Files.IconResolver/SkyCD.Files.IconResolver.csproj -c Release -o artifacts
+git clone https://github.com/SkyCD/SkyCD.IO.IconResolver
+cd SkyCD.IO.IconResolver
+dotnet restore SkyCD.IO.IconResolver.slnx --locked-mode
+dotnet pack src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -c Release -o artifacts
 dotnet nuget add source ./artifacts --name skycd-local
 ```
 
@@ -42,7 +41,7 @@ dotnet nuget add source ./artifacts --name skycd-local
 A desktop lookup takes an extension, an executable read takes a path or a caller-owned byte source, and every answer is a `ResolvedIcon`.
 
 ```csharp
-using SkyCD.Files.IconResolver;
+using SkyCD.IO.IconResolver;
 
 ResolvedIcon? icon = FileIconResolver.ResolveExtension(".pdf", 48);
 if (icon is not null)
@@ -91,22 +90,22 @@ await foreach (ResolvedIcon frame in FileIconResolver.ExtractExecutableIconFrame
 ## Testing & Quality
 
 ```sh
-dotnet restore SkyCD.Files.IconResolver.slnx --locked-mode
-dotnet format SkyCD.Files.IconResolver.slnx --verify-no-changes --no-restore --verbosity minimal
-dotnet test SkyCD.Files.IconResolver.slnx -c Release --no-restore
-dotnet pack src/SkyCD.Files.IconResolver/SkyCD.Files.IconResolver.csproj -c Release --no-restore -o artifacts
+dotnet restore SkyCD.IO.IconResolver.slnx --locked-mode
+dotnet format SkyCD.IO.IconResolver.slnx --verify-no-changes --no-restore --verbosity minimal
+dotnet test SkyCD.IO.IconResolver.slnx -c Release --no-restore
+dotnet pack src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -c Release --no-restore -o artifacts
 ```
 
-`.github/workflows/ci.yml`, displayed as "File icon resolver package", runs on pull requests and on pushes to `main` and to `v*` tags. Both jobs run on `ubuntu-latest`, so there is no Windows or macOS runner in the matrix, and `actions/setup-dotnet@v6` installs the .NET SDK version it pins. Tests use xUnit 2.9.3 with `Microsoft.NET.Test.Sdk` 18.11.0: five test methods, nine cases counting the `[Theory]` rows, in `tests/SkyCD.Files.IconResolver.Tests`. The desktop test drives the Linux provider with an enabled flag, an injected theme name, search directory and icon-name hook, and asserts byte-for-byte preservation, and the group tests build synthetic resource directories and assert exactly which byte ranges are opened, including malformed candidates and early disposal of the enumerator. Two further gates exist on tags: the build fails unless the tag equals `v$(dotnet msbuild src/SkyCD.Files.IconResolver/SkyCD.Files.IconResolver.csproj -getProperty:PackageVersion)`, and the nupkg is then pushed to `https://nuget.pkg.github.com/SkyCD/index.json` with `--skip-duplicate`. There is no SBOM gate or warnings-as-errors setting in this workflow; `NoWarn` keeps 1591 off so undocumented internal members do not fail the documentation build.
+`.github/workflows/ci.yml`, displayed as "File icon resolver package", runs on pull requests and on pushes to `main` and to `v*` tags. Both jobs run on `ubuntu-latest`, so there is no Windows or macOS runner in the matrix, and `actions/setup-dotnet@v6` installs the .NET SDK version it pins. Tests use xUnit 2.9.3 with `Microsoft.NET.Test.Sdk` 18.11.0: five test methods, nine cases counting the `[Theory]` rows, in `tests/SkyCD.IO.IconResolver.Tests`. The desktop test drives the Linux provider with an enabled flag, an injected theme name, search directory and icon-name hook, and asserts byte-for-byte preservation, and the group tests build synthetic resource directories and assert exactly which byte ranges are opened, including malformed candidates and early disposal of the enumerator. Two further gates exist on tags: the build fails unless the tag equals `v$(dotnet msbuild src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -getProperty:PackageVersion)`, and the nupkg is then pushed to `https://nuget.pkg.github.com/SkyCD/index.json` with `--skip-duplicate`. There is no SBOM gate or warnings-as-errors setting in this workflow; `NoWarn` keeps 1591 off so undocumented internal members do not fail the documentation build.
 
-The build settings live in the project files rather than a shared props file: each project sets its own `TargetFramework`, `Nullable` and `RestorePackagesWithLockFile`, and the library adds `GenerateDocumentationFile`, which is why the package carries XML documentation. Both projects commit a `packages.lock.json` with resolved versions and content hashes, and CI restores against them with `--locked-mode`; the library's lock file covers the two direct references, `GirCore.Gio-2.0` at 0.8.1 and `Vanara.PInvoke.Shell32` at 5.0.8, plus the twelve transitive packages they pull in. The library project declares no project reference and no package reference to a UI toolkit or an image codec, so nothing here depends on a host application or the plugin SDK. Neither project sets `ImplicitUsings`, so every source file lists its own `using` directives. The test assembly reaches the internal providers, the PE reader and the resource walk through `InternalsVisibleTo`, which the library project grants only to `SkyCD.Files.IconResolver.Tests` and `SkyCD.App.Tests`; the second name is the consuming application's own test project, not a package this repository depends on.
+The build settings live in the project files rather than a shared props file: each project sets its own `TargetFramework`, `Nullable` and `RestorePackagesWithLockFile`, and the library adds `GenerateDocumentationFile`, which is why the package carries XML documentation. Both projects commit a `packages.lock.json` with resolved versions and content hashes, and CI restores against them with `--locked-mode`; the library's lock file covers the two direct references, `GirCore.Gio-2.0` at 0.8.1 and `Vanara.PInvoke.Shell32` at 5.0.8, plus the twelve transitive packages they pull in. The library project declares no project reference and no package reference to a UI toolkit or an image codec, so nothing here depends on a host application or the plugin SDK. Neither project sets `ImplicitUsings`, so every source file lists its own `using` directives. The test assembly reaches the internal providers, the PE reader and the resource walk through `InternalsVisibleTo`, which the library project grants only to `SkyCD.IO.IconResolver.Tests` and `SkyCD.App.Tests`; the second name is the consuming application's own test project, not a package this repository depends on.
 
 ## Contributing
 
-- Report a bug at https://github.com/SkyCD/SkyCD.Files.IconResolver/issues/new with the package version, the operating system and desktop theme, and a minimal repro: an extension plus theme, or a small executable. App-level symptoms belong in https://github.com/SkyCD/SkyCD.
+- Report a bug at https://github.com/SkyCD/SkyCD.IO.IconResolver/issues/new with the package version, the operating system and desktop theme, and a minimal repro: an extension plus theme, or a small executable. App-level symptoms belong in https://github.com/SkyCD/SkyCD.
 - Fix something: open an issue first when none covers it, then branch from `main` as `<issue>-<short-slug>`, one issue per branch.
 - Commit messages begin with the issue number in brackets, for example `[11] Restructure the README with badges and standard sections`.
-- Before committing, run `dotnet format SkyCD.Files.IconResolver.slnx --verify-no-changes`.
+- Before committing, run `dotnet format SkyCD.IO.IconResolver.slnx --verify-no-changes`.
 - PRs target `main`, start with `Fixes #<issue-number>: <issue title>`, and list which commands from Testing & Quality you ran.
 
 The repository is BSD-2-Clause, copyright 2004 MekDrop, and that text is packed with the assembly. Material under other terms is in the section below.
