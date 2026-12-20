@@ -49,7 +49,7 @@ public sealed class FileIconResolverTests
             return;
         }
 
-        var icon = FileIconResolver.ResolveExtension(".txt", 32);
+        var icon = MacDesktopIconProvider.Instance.ResolveExtensionIcon("txt", 32);
         Assert.NotNull(icon);
         Assert.Equal(IconFileFormat.Tiff, icon.Format);
         Assert.False(icon.Data.IsEmpty);

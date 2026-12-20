@@ -33,14 +33,18 @@ internal sealed class MacDesktopIconProvider : IFileExtensionIconProvider
 
             var workspace = Send(objc_getClass("NSWorkspace"), sel_registerName("sharedWorkspace"));
             var application = Send(workspace, sel_registerName("URLForApplicationToOpenContentType:"), contentType);
-            if (application == 0)
+            if (application != 0)
             {
-                return null;
+                var path = Send(application, sel_registerName("path"));
+                var image = Send(workspace, sel_registerName("iconForFile:"), path);
+                if (ReadNativeIcon(image) is { } icon)
+                {
+                    return icon;
+                }
             }
 
-            var path = Send(application, sel_registerName("path"));
-            var image = Send(workspace, sel_registerName("iconForFile:"), path);
-            return ReadNativeIcon(image);
+            // File type icons remain available when Launch Services has no associated application.
+            return ReadNativeIcon(Send(workspace, sel_registerName("iconForContentType:"), contentType));
         }
         finally
         {
