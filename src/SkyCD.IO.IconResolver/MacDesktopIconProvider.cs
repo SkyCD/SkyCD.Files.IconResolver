@@ -6,9 +6,9 @@ namespace SkyCD.IO.IconResolver;
 internal sealed class MacDesktopIconProvider : IFileExtensionIconProvider
 {
     private const string ObjC = "/usr/lib/libobjc.A.dylib";
-    private const string AppKit = "/System/Library/Frameworks/AppKit.framework/AppKit";
+    private const string AppKit = "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit";
     private const string UniformTypeIdentifiers =
-        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
+        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers";
     private static readonly Lazy<bool> FrameworksLoaded = new(() =>
         NativeLibrary.TryLoad(AppKit, out _) && NativeLibrary.TryLoad(UniformTypeIdentifiers, out _));
 
