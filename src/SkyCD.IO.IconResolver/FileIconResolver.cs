@@ -179,7 +179,8 @@ public static class FileIconResolver
         Interlocked.Exchange(ref extensionIcons, new());
     }
 
-    internal static string NormalizeExtension(string? extension)
+    /// <summary>Normalizes an extension for lookup, returning an empty string for invalid path characters.</summary>
+    public static string NormalizeExtension(string? extension)
     {
         var normalized = (extension ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
         return normalized.AsSpan().ContainsAny('/', '\\', '\0') ? string.Empty : normalized;

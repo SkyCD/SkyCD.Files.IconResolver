@@ -9,6 +9,15 @@ namespace SkyCD.IO.IconResolver.Tests;
 public sealed class FileIconResolverTests
 {
     [Theory]
+    [InlineData(" .PDF ", "pdf")]
+    [InlineData("..TAR.GZ", "tar.gz")]
+    [InlineData(null, "")]
+    [InlineData("path/to/file", "")]
+    [InlineData("path\\file", "")]
+    public void NormalizesExtensions(string? value, string expected) =>
+        Assert.Equal(expected, FileIconResolver.NormalizeExtension(value));
+
+    [Theory]
     [InlineData(".svg", IconFileFormat.Svg)]
     [InlineData(".tif", IconFileFormat.Tiff)]
     [InlineData(".tiff", IconFileFormat.Tiff)]
