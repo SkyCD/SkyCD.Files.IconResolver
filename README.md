@@ -10,8 +10,8 @@ This library decides which small picture stands next to a file. It asks the oper
 
 ## Why this library?
 
-- One assembly answers for three desktops. The provider is chosen when the call runs, GIO is initialized only on the Linux path, and AppKit and UniformTypeIdentifiers are bound at first use on macOS, so a lookup made on the wrong operating system returns nothing instead of failing on a library that is not installed.
-- The awkward part of each desktop call is handled here rather than in the caller. The shell returns an icon handle instead of bytes, so the provider serializes it to ICO and releases the handle, the macOS lookup wraps its Objective-C message sends in an autorelease pool, and a machine without the GIO libraries reports no icon rather than throwing.
+- One assembly answers for three desktops. The provider is selected once for the current operating system, GIO is initialized only on the Linux path, and AppKit and UniformTypeIdentifiers are bound at first use on macOS, so unavailable desktop APIs can fall back to the generic file icon.
+- The awkward part of each desktop call is handled here rather than in the caller. The shell returns an icon handle instead of bytes, so the provider serializes it to ICO and releases the handle, the macOS lookup wraps its Objective-C message sends in an autorelease pool, and a machine without GIO can use the generic file icon.
 - A Windows program's icon is taken from its bytes, so the file is never loaded or run and the same read works on Linux and macOS, with the source length capped and a limit on how much one lookup may read.
 
 ## Installation
@@ -36,18 +36,17 @@ dotnet pack src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -c Release -o
 dotnet nuget add source ./artifacts --name skycd-local
 ```
 
+The generic fallback is a single neutral blank-file SVG. It requires no icon library or UI toolkit.
+
 ## Usage
 
-A desktop lookup takes an extension, an executable read takes a path or a caller-owned byte source, and every answer is a ResolvedIcon.
+A desktop lookup takes an extension and returns the OS-supplied icon or the shared generic file icon. Extension normalization uses SkyCD.IO.FileSystem. An executable read takes a path or a caller-owned byte source.
 
 ```csharp
 using SkyCD.IO.IconResolver;
 
-ResolvedIcon? icon = FileIconResolver.ResolveExtension(".pdf", 48);
-if (icon is not null)
-{
-    Console.WriteLine($"{icon.Format} icon, {icon.Data.Length} bytes");
-}
+ResolvedIcon icon = FileIconResolver.ResolveExtension(".pdf", 48);
+Console.WriteLine($"{icon.Format} icon, {icon.Data.Length} bytes");
 ```
 
 Read an executable's icon, or every icon group in it:
@@ -76,12 +75,12 @@ await foreach (ResolvedIcon frame in FileIconResolver.ExtractExecutableIconFrame
 }
 ```
 
-- Nothing here throws for a file that simply has no icon. ResolveExtension returns null when the desktop cannot answer, and it discards the generic Windows document icon rather than reporting it. ExtractExecutableIconAsync returns null for a non-PE file, a PE with no usable icon group, or a source longer than 64 MiB. Damaged headers are swallowed by the reader, so the Executable\* exception types are caught internally and a caller does not have to handle them.
+- ResolveExtension returns the shared GenericFileIcon in SVG format when the desktop cannot answer. ExtractExecutableIconAsync returns null for a non-PE file, a PE with no usable icon group, or a source longer than 64 MiB. Damaged headers are swallowed by the reader, so the Executable\* exception types are caught internally and a caller does not have to handle them.
 - Path overloads open the file themselves, so a missing or unreadable path surfaces from the awaited call or during enumeration, and a cancelled token is reported as OperationCanceledException. The range overloads touch no disk: a null callback and a non-positive byte or frame limit are rejected at the call, and a negative length is rejected once enumeration starts.
 - ResolveWindowsPath covers an existing file rather than an extension: it returns the shell's serialized ICO on Windows and null elsewhere or for an empty path.
 - A result is an IconFileFormat value plus the encoded bytes, and nothing here decodes or draws them; [SkyCD.Media.Imaging](https://github.com/SkyCD/SkyCD.Media.Imaging) converts them for a caller that does not want a codec of its own. Read ResolvedIcon.Format before decoding, because macOS returns TIFF, the Windows shell path returns an ICO the shell serialized, a Linux theme lookup returns the format of the theme file itself (PNG, ICO, BMP, JPEG, SVG, XPM, WebP or TIFF), and PE extraction always returns ICO.
 - The returned bytes are shared and memoized per extension and size, so do not write to them; call ClearCache after a theme or association change.
-- The size argument must be between 1 and 256 and is only a selection hint: on Windows it chooses between the shell's small and large icon. Extensions are trimmed, stripped of a leading dot and lower-cased in the invariant culture, and one containing a path separator resolves to nothing.
+- The size argument must be between 1 and 256 and is only a selection hint: on Windows it chooses between the shell's small and large icon. Extensions use SkyCD.IO.FileSystem.Path.NormalizeExtension; empty or invalid extensions return the generic file icon.
 - The executable read side parses bytes only, never loads or runs the image, so it behaves the same on Windows, Linux and macOS. The group overloads yield one ICO per usable icon group in resource-directory order, keep each group's PNG or DIB frames byte-identical, and read all of a group's frames before yielding it; the singular method returns the first usable group.
 - ExtractExecutableIconFramesAsync yields one single-frame ICO at a time, ordered by declared area and then bit depth inside each group, and stops once maximumFrameReads payload reads are attempted, including malformed payloads. The byte cap covers group directories and frame payloads only, so PE structural reads and the synthesized ICO header are not charged, and an oversized or missing resource does not consume a frame attempt.
 - Independent limits also apply: a resource above 16 MiB is ignored, the frames collected for one group total at most 4 MiB, and the header probe reads a 64-byte window.

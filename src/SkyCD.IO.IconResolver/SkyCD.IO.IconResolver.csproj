@@ -5,7 +5,7 @@
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <NoWarn>$(NoWarn);1591</NoWarn>
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-        <Version>0.1.5</Version>
+        <Version>0.2.0</Version>
         <Authors>SkyCD</Authors>
         <PackageTags>icons;file-icons;file-types;desktop;ico;executable;mime;cross-platform</PackageTags>
         <PackageIcon>package-icon.png</PackageIcon>
@@ -19,6 +19,7 @@
         <InternalsVisibleTo Include="SkyCD.App.Tests" />
         <InternalsVisibleTo Include="SkyCD.IO.IconResolver.Tests" />
         <PackageReference Include="GirCore.Gio-2.0" Version="0.8.1" />
+        <PackageReference Include="SkyCD.IO.FileSystem" Version="1.7.0" />
         <PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.8" />
     </ItemGroup>
     <ItemGroup>

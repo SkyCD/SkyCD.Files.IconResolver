@@ -68,6 +68,14 @@
           "Microsoft.TestPlatform.ObjectModel": "18.11.0"
         }
       },
+      "SkyCD.IO.FileSystem": {
+        "type": "Transitive",
+        "resolved": "1.7.0",
+        "contentHash": "mKOqpKJv1wabZi9gXIZWPPZ1JpgtTRujs7OiBcRgAAVptjqX5GOE15irDHGaUZcnS4ctwNkCp8+dUBeqcR8OKw==",
+        "dependencies": {
+          "GirCore.Gio-2.0": "[0.8.1]"
+        }
+      },
       "Vanara.Core": {
         "type": "Transitive",
         "resolved": "5.0.8",
@@ -208,6 +216,7 @@
         "type": "Project",
         "dependencies": {
           "GirCore.Gio-2.0": "[0.8.1, )",
+          "SkyCD.IO.FileSystem": "[1.7.0, )",
           "Vanara.PInvoke.Shell32": "[5.0.8, )"
         }
       }

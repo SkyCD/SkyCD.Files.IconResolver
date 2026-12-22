@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using FsPath = SkyCD.IO.FileSystem.Path;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,18 +18,32 @@ public static class FileIconResolver
 {
     private static ConcurrentDictionary<(string Extension, int PixelSize), Lazy<ResolvedIcon?>> extensionIcons = new();
 
-    /// <summary>Returns the icon supplied by the desktop for a file type.</summary>
+    // The operating system does not change during the lifetime of the process.
+    // The internal setter allows tests to exercise a provider on a different platform.
+    internal static IFileExtensionIconProvider? DesktopProvider { get; set; } = SelectDesktopProvider();
+    /// <summary>Returns the shared generic blank-file icon as SVG artwork.</summary>
+    public static ResolvedIcon GenericFileIcon { get; } = new(
+        IconFileFormat.Svg,
+        """
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+          <path d="M5 2h10l4 4v16H5z" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M15 2v4h4" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        """u8.ToArray());
+
+    /// <summary>Returns the desktop icon for a file type, or the generic file icon when unavailable.</summary>
     /// <remarks>
     /// Read <see cref="ResolvedIcon.Format"/> before decoding the data. AppKit supplies
     /// <see cref="IconFileFormat.Tiff"/> on macOS, the Windows Shell supplies <see cref="IconFileFormat.Ico"/>,
     /// and on Linux the format follows the original theme file, including TIFF when present.
+    /// The fallback has SVG format and is independent of extension or requested size.
     /// The returned bytes are shared. The requested size is a selection hint.
     /// </remarks>
-    public static ResolvedIcon? ResolveExtension(string? extension, int pixelSize = 16)
+    public static ResolvedIcon ResolveExtension(string? extension, int pixelSize = 16)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, 256);
-        return ResolveDesktopExtension(extension, pixelSize);
+        return ResolveDesktopExtension(FsPath.NormalizeExtension(extension), pixelSize) ?? GenericFileIcon;
     }
 
     /// <summary>Extracts the first usable icon group as an ICO file from a Windows PE file.</summary>
@@ -163,11 +178,15 @@ public static class FileIconResolver
         }
     }
 
-    private static ResolvedIcon? ResolveDesktopExtension(string? extension, int pixelSize = 16)
+    private static ResolvedIcon? ResolveDesktopExtension(string extension, int pixelSize)
     {
-        var normalized = NormalizeExtension(extension);
+        if (extension.Length == 0)
+        {
+            return null;
+        }
+
         return Volatile.Read(ref extensionIcons)
-            .GetOrAdd((normalized, pixelSize), static key =>
+            .GetOrAdd((extension, pixelSize), static key =>
                 new Lazy<ResolvedIcon?>(() => ResolveExtensionUncached(key.Extension, key.PixelSize)))
             .Value;
     }
@@ -179,41 +198,37 @@ public static class FileIconResolver
         Interlocked.Exchange(ref extensionIcons, new());
     }
 
-    internal static string NormalizeExtension(string? extension)
+    private static IFileExtensionIconProvider? SelectDesktopProvider()
     {
-        var normalized = (extension ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
-        return normalized.AsSpan().ContainsAny('/', '\\', '\0') ? string.Empty : normalized;
+        if (OperatingSystem.IsLinux())
+        {
+            return LinuxFreeDesktopIconProvider.Instance;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return WindowsShellIconProvider.Instance;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return MacDesktopIconProvider.Instance;
+        }
+
+        return null;
     }
 
     private static ResolvedIcon? ResolveExtensionUncached(string extension, int pixelSize)
     {
-        IFileExtensionIconProvider? desktopProvider = null;
-        if (LinuxFreeDesktopIconProvider.Instance.IsEnabled)
-        {
-            desktopProvider = LinuxFreeDesktopIconProvider.Instance;
-        }
-        else if (OperatingSystem.IsWindows())
-        {
-            desktopProvider = WindowsShellIconProvider.Instance;
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            desktopProvider = MacDesktopIconProvider.Instance;
-        }
-
         try
         {
-            if (desktopProvider?.ResolveExtensionIcon(extension, pixelSize) is { } desktopIcon)
-            {
-                return desktopIcon;
-            }
+            return DesktopProvider?.ResolveExtensionIcon(extension, pixelSize);
         }
         catch
         {
             // Fall back gracefully if desktop icon lookup fails.
+            return null;
         }
-
-        return null;
     }
 
     /// <summary>Returns the Windows Shell icon for an existing path, when available.</summary>

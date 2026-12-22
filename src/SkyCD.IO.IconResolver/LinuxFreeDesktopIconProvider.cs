@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
+using FsPath = SkyCD.IO.FileSystem.Path;
+
 namespace SkyCD.IO.IconResolver;
 
 /// <summary>
@@ -211,7 +213,7 @@ internal sealed class LinuxFreeDesktopIconProvider : IFileExtensionIconProvider
             return null;
         }
 
-        var normalized = FileIconResolver.NormalizeExtension(extension);
+        var normalized = FsPath.NormalizeExtension(extension);
         if (string.IsNullOrWhiteSpace(normalized))
         {
             return null;
