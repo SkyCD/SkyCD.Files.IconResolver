@@ -17,6 +17,10 @@ namespace SkyCD.IO.IconResolver;
 public static class FileIconResolver
 {
     private static ConcurrentDictionary<(string Extension, int PixelSize), Lazy<ResolvedIcon?>> extensionIcons = new();
+
+    // The operating system does not change during the lifetime of the process.
+    // The internal setter allows tests to exercise a provider on a different platform.
+    internal static IFileExtensionIconProvider? DesktopProvider { get; set; } = SelectDesktopProvider();
     /// <summary>Returns the shared generic blank-file icon as SVG artwork.</summary>
     public static ResolvedIcon GenericFileIcon { get; } = new(
         IconFileFormat.Svg,
@@ -194,35 +198,37 @@ public static class FileIconResolver
         Interlocked.Exchange(ref extensionIcons, new());
     }
 
-    private static ResolvedIcon? ResolveExtensionUncached(string extension, int pixelSize)
+    private static IFileExtensionIconProvider? SelectDesktopProvider()
     {
-        IFileExtensionIconProvider? desktopProvider = null;
-        if (LinuxFreeDesktopIconProvider.Instance.IsEnabled)
+        if (OperatingSystem.IsLinux())
         {
-            desktopProvider = LinuxFreeDesktopIconProvider.Instance;
-        }
-        else if (OperatingSystem.IsWindows())
-        {
-            desktopProvider = WindowsShellIconProvider.Instance;
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            desktopProvider = MacDesktopIconProvider.Instance;
+            return LinuxFreeDesktopIconProvider.Instance;
         }
 
+        if (OperatingSystem.IsWindows())
+        {
+            return WindowsShellIconProvider.Instance;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return MacDesktopIconProvider.Instance;
+        }
+
+        return null;
+    }
+
+    private static ResolvedIcon? ResolveExtensionUncached(string extension, int pixelSize)
+    {
         try
         {
-            if (desktopProvider?.ResolveExtensionIcon(extension, pixelSize) is { } desktopIcon)
-            {
-                return desktopIcon;
-            }
+            return DesktopProvider?.ResolveExtensionIcon(extension, pixelSize);
         }
         catch
         {
             // Fall back gracefully if desktop icon lookup fails.
+            return null;
         }
-
-        return null;
     }
 
     /// <summary>Returns the Windows Shell icon for an existing path, when available.</summary>

@@ -17,9 +17,11 @@ public sealed class FileIconResolverTests
         var icons = Path.Combine(root, "Example", "scalable", "mimetypes");
         Directory.CreateDirectory(icons);
         var provider = LinuxFreeDesktopIconProvider.Instance;
+        var originalProvider = FileIconResolver.DesktopProvider;
         try
         {
             provider.ForceEnable = true;
+            FileIconResolver.DesktopProvider = provider;
             provider.ExplicitThemeName = "Example";
             provider.SearchDirectories = [root];
             provider.ApplicationIconNames = _ => [];
@@ -45,6 +47,7 @@ public sealed class FileIconResolverTests
             provider.ExplicitThemeName = null;
             provider.SearchDirectories = null;
             provider.ApplicationIconNames = LinuxDesktopAssociation.GetIconNames;
+            FileIconResolver.DesktopProvider = originalProvider;
             FileIconResolver.ClearCache();
             Directory.Delete(root, recursive: true);
         }
