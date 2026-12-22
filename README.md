@@ -36,7 +36,7 @@ dotnet pack src/SkyCD.IO.IconResolver/SkyCD.IO.IconResolver.csproj -c Release -o
 dotnet nuget add source ./artifacts --name skycd-local
 ```
 
-The generic file icon comes from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme), distributed via IconifyBundle.MaterialIconTheme under the MIT license. The artwork license is included in the package.
+The generic fallback is a single neutral blank-file SVG. It requires no icon library or UI toolkit.
 
 ## Usage
 

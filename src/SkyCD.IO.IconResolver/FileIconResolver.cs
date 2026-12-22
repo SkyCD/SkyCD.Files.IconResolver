@@ -2,8 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using System.Text;
-using IconifyBundle;
 using FsPath = SkyCD.IO.FileSystem.Path;
 using System.IO;
 using System.Threading;
@@ -19,11 +17,15 @@ namespace SkyCD.IO.IconResolver;
 public static class FileIconResolver
 {
     private static ConcurrentDictionary<(string Extension, int PixelSize), Lazy<ResolvedIcon?>> extensionIcons = new();
-    private static readonly Lazy<ResolvedIcon> genericFileIcon = new(() =>
-        new ResolvedIcon(IconFileFormat.Svg, Encoding.UTF8.GetBytes(MaterialIconTheme.Document.Svg)));
-
-    /// <summary>Returns the shared generic file icon as SVG artwork.</summary>
-    public static ResolvedIcon GenericFileIcon => genericFileIcon.Value;
+    /// <summary>Returns the shared generic blank-file icon as SVG artwork.</summary>
+    public static ResolvedIcon GenericFileIcon { get; } = new(
+        IconFileFormat.Svg,
+        """
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+          <path d="M5 2h10l4 4v16H5z" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M15 2v4h4" fill="none" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        """u8.ToArray());
 
     /// <summary>Returns the desktop icon for a file type, or the generic file icon when unavailable.</summary>
     /// <remarks>

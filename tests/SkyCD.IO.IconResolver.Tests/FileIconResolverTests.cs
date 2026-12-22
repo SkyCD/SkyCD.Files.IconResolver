@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Xml.Linq;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -30,7 +32,8 @@ public sealed class FileIconResolverTests
 
             var generic = FileIconResolver.GenericFileIcon;
             Assert.Equal(IconFileFormat.Svg, generic.Format);
-            Assert.False(generic.Data.IsEmpty);
+            var svg = XElement.Parse(Encoding.UTF8.GetString(generic.Data.Span));
+            Assert.Equal(XName.Get("svg", "http://www.w3.org/2000/svg"), svg.Name);
             Assert.Same(generic, FileIconResolver.ResolveExtension("zip", 16));
             Assert.Same(generic, FileIconResolver.ResolveExtension("unassociated-test", 32));
             Assert.Same(generic, FileIconResolver.ResolveExtension(null));
