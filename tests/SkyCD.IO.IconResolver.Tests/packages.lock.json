@@ -50,6 +50,19 @@
           "GirCore.GLib-2.0": "0.8.1"
         }
       },
+      "IconifyBundle": {
+        "type": "Transitive",
+        "resolved": "0.3.1",
+        "contentHash": "vrF8hdcHyiojdPtznbv2+QVujk/EE0As9iZjsDNH8szzq+NuI3UcNE5ls/SXkS8o6ztfVDVakTI4+/oeHwlUGg=="
+      },
+      "IconifyBundle.MaterialIconTheme": {
+        "type": "Transitive",
+        "resolved": "0.3.1",
+        "contentHash": "ElrVvOMZswlqq2qu1Z1xcSYD8QvB5+zwlXMFoVAgpYLvhu7cFdbraM4kf9FNTAj4qzTIjdMNnV0NmEHm+ggoOQ==",
+        "dependencies": {
+          "IconifyBundle": "0.3.1"
+        }
+      },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
         "resolved": "18.11.0",
@@ -66,6 +79,14 @@
         "contentHash": "AKjwKpyRBwoQFQmpcchtoYlfJEBlaY/40uxBRi+qXP4NR7xT8t+XTJtOyEyumfvfJcH5pASs75LwNdXYRr4XNA==",
         "dependencies": {
           "Microsoft.TestPlatform.ObjectModel": "18.11.0"
+        }
+      },
+      "SkyCD.IO.FileSystem": {
+        "type": "Transitive",
+        "resolved": "1.7.0",
+        "contentHash": "LjE/mAXTXPmbCz/pYNHO1zY48fr8fSc3oRpRUSyNU//uz8hfbqDp5IJfg4mxxrqXBx9oA0bgaWkuG8KoWeIUSA==",
+        "dependencies": {
+          "GirCore.Gio-2.0": "[0.8.1]"
         }
       },
       "Vanara.Core": {
@@ -208,6 +229,8 @@
         "type": "Project",
         "dependencies": {
           "GirCore.Gio-2.0": "[0.8.1, )",
+          "IconifyBundle.MaterialIconTheme": "[0.3.1, )",
+          "SkyCD.IO.FileSystem": "[1.7.0, )",
           "Vanara.PInvoke.Shell32": "[5.0.8, )"
         }
       }

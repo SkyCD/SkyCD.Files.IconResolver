@@ -2,6 +2,9 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Text;
+using IconifyBundle;
+using FsPath = SkyCD.IO.FileSystem.Path;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,19 +19,25 @@ namespace SkyCD.IO.IconResolver;
 public static class FileIconResolver
 {
     private static ConcurrentDictionary<(string Extension, int PixelSize), Lazy<ResolvedIcon?>> extensionIcons = new();
+    private static readonly Lazy<ResolvedIcon> genericFileIcon = new(() =>
+        new ResolvedIcon(IconFileFormat.Svg, Encoding.UTF8.GetBytes(MaterialIconTheme.Document.Svg)));
 
-    /// <summary>Returns the icon supplied by the desktop for a file type.</summary>
+    /// <summary>Returns the shared generic file icon as SVG artwork.</summary>
+    public static ResolvedIcon GenericFileIcon => genericFileIcon.Value;
+
+    /// <summary>Returns the desktop icon for a file type, or the generic file icon when unavailable.</summary>
     /// <remarks>
     /// Read <see cref="ResolvedIcon.Format"/> before decoding the data. AppKit supplies
     /// <see cref="IconFileFormat.Tiff"/> on macOS, the Windows Shell supplies <see cref="IconFileFormat.Ico"/>,
     /// and on Linux the format follows the original theme file, including TIFF when present.
+    /// The fallback has SVG format and is independent of extension or requested size.
     /// The returned bytes are shared. The requested size is a selection hint.
     /// </remarks>
-    public static ResolvedIcon? ResolveExtension(string? extension, int pixelSize = 16)
+    public static ResolvedIcon ResolveExtension(string? extension, int pixelSize = 16)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, 256);
-        return ResolveDesktopExtension(extension, pixelSize);
+        return ResolveDesktopExtension(FsPath.NormalizeExtension(extension), pixelSize) ?? GenericFileIcon;
     }
 
     /// <summary>Extracts the first usable icon group as an ICO file from a Windows PE file.</summary>
@@ -163,11 +172,15 @@ public static class FileIconResolver
         }
     }
 
-    private static ResolvedIcon? ResolveDesktopExtension(string? extension, int pixelSize = 16)
+    private static ResolvedIcon? ResolveDesktopExtension(string extension, int pixelSize)
     {
-        var normalized = NormalizeExtension(extension);
+        if (extension.Length == 0)
+        {
+            return null;
+        }
+
         return Volatile.Read(ref extensionIcons)
-            .GetOrAdd((normalized, pixelSize), static key =>
+            .GetOrAdd((extension, pixelSize), static key =>
                 new Lazy<ResolvedIcon?>(() => ResolveExtensionUncached(key.Extension, key.PixelSize)))
             .Value;
     }
@@ -177,13 +190,6 @@ public static class FileIconResolver
     {
         LinuxFreeDesktopIconProvider.Instance.ClearMimeCache();
         Interlocked.Exchange(ref extensionIcons, new());
-    }
-
-    /// <summary>Normalizes an extension for lookup, returning an empty string for invalid path characters.</summary>
-    public static string NormalizeExtension(string? extension)
-    {
-        var normalized = (extension ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
-        return normalized.AsSpan().ContainsAny('/', '\\', '\0') ? string.Empty : normalized;
     }
 
     private static ResolvedIcon? ResolveExtensionUncached(string extension, int pixelSize)

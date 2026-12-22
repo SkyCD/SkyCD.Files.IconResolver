@@ -15,10 +15,12 @@
         <RepositoryUrl>https://github.com/SkyCD/SkyCD.IO.IconResolver</RepositoryUrl>
     </PropertyGroup>
     <ItemGroup>
-        <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
+        <None Include="../../README.md;../../LICENSE;LICENSE-MaterialIconTheme.txt" Pack="true" PackagePath="/" />
         <InternalsVisibleTo Include="SkyCD.App.Tests" />
         <InternalsVisibleTo Include="SkyCD.IO.IconResolver.Tests" />
         <PackageReference Include="GirCore.Gio-2.0" Version="0.8.1" />
+        <PackageReference Include="SkyCD.IO.FileSystem" Version="1.7.0" />
+        <PackageReference Include="IconifyBundle.MaterialIconTheme" Version="0.3.1" />
         <PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.8" />
     </ItemGroup>
     <ItemGroup>

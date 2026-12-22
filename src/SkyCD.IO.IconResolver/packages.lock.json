@@ -11,6 +11,24 @@
           "GirCore.GObject-2.0": "0.8.1"
         }
       },
+      "IconifyBundle.MaterialIconTheme": {
+        "type": "Direct",
+        "requested": "[0.3.1, )",
+        "resolved": "0.3.1",
+        "contentHash": "ElrVvOMZswlqq2qu1Z1xcSYD8QvB5+zwlXMFoVAgpYLvhu7cFdbraM4kf9FNTAj4qzTIjdMNnV0NmEHm+ggoOQ==",
+        "dependencies": {
+          "IconifyBundle": "0.3.1"
+        }
+      },
+      "SkyCD.IO.FileSystem": {
+        "type": "Direct",
+        "requested": "[1.7.0, )",
+        "resolved": "1.7.0",
+        "contentHash": "LjE/mAXTXPmbCz/pYNHO1zY48fr8fSc3oRpRUSyNU//uz8hfbqDp5IJfg4mxxrqXBx9oA0bgaWkuG8KoWeIUSA==",
+        "dependencies": {
+          "GirCore.Gio-2.0": "[0.8.1]"
+        }
+      },
       "Vanara.PInvoke.Shell32": {
         "type": "Direct",
         "requested": "[5.0.8, )",
@@ -35,6 +53,11 @@
         "dependencies": {
           "GirCore.GLib-2.0": "0.8.1"
         }
+      },
+      "IconifyBundle": {
+        "type": "Transitive",
+        "resolved": "0.3.1",
+        "contentHash": "vrF8hdcHyiojdPtznbv2+QVujk/EE0As9iZjsDNH8szzq+NuI3UcNE5ls/SXkS8o6ztfVDVakTI4+/oeHwlUGg=="
       },
       "Vanara.Core": {
         "type": "Transitive",
