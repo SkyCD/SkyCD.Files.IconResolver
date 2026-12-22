@@ -10,7 +10,7 @@ This library decides which small picture stands next to a file. It asks the oper
 
 ## Why this library?
 
-- One assembly answers for three desktops. The provider is chosen when the call runs, GIO is initialized only on the Linux path, and AppKit and UniformTypeIdentifiers are bound at first use on macOS, so unavailable desktop APIs can fall back to the generic file icon.
+- One assembly answers for three desktops. The provider is selected once for the current operating system, GIO is initialized only on the Linux path, and AppKit and UniformTypeIdentifiers are bound at first use on macOS, so unavailable desktop APIs can fall back to the generic file icon.
 - The awkward part of each desktop call is handled here rather than in the caller. The shell returns an icon handle instead of bytes, so the provider serializes it to ICO and releases the handle, the macOS lookup wraps its Objective-C message sends in an autorelease pool, and a machine without GIO can use the generic file icon.
 - A Windows program's icon is taken from its bytes, so the file is never loaded or run and the same read works on Linux and macOS, with the source length capped and a limit on how much one lookup may read.
 
