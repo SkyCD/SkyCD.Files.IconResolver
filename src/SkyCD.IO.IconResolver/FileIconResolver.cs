@@ -89,6 +89,59 @@ public static class FileIconResolver
         }
     }
 
+    /// <summary>Extracts the first usable icon group as ICO bytes from a readable, seekable stream.</summary>
+    /// <remarks>The stream remains open and its original position is preserved.</remarks>
+    public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
+        Stream source, CancellationToken cancellationToken = default)
+    {
+        await foreach (var icon in ExtractExecutableIconsAsync(source, cancellationToken).ConfigureAwait(false))
+        {
+            return icon;
+        }
+
+        return null;
+    }
+
+    /// <summary>Enumerates icon groups from a readable, seekable stream without taking ownership of it.</summary>
+    public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconsAsync(
+        Stream source, CancellationToken cancellationToken = default) =>
+        ExtractFromStream(source, cancellationToken);
+
+    /// <summary>Lazily extracts bounded single-frame ICOs from a readable, seekable stream.</summary>
+    /// <remarks>The caller owns the stream. Its original position is preserved after every read.</remarks>
+    public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconFramesAsync(
+        Stream source, int maximumResourceBytes, int maximumFrameReads,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumResourceBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumFrameReads);
+        return ExtractFromStream(source, cancellationToken, maximumResourceBytes, maximumFrameReads);
+    }
+
+    private static IAsyncEnumerable<ResolvedIcon> ExtractFromStream(Stream source, CancellationToken cancellationToken,
+        int maximumResourceBytes = int.MaxValue, int? maximumFrameReads = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!source.CanRead || !source.CanSeek)
+        {
+            throw new NotSupportedException("Executable icon extraction requires a readable, seekable stream.");
+        }
+
+        return ExtractExecutableIconsCoreAsync(source.Length, async (offset, buffer, token) =>
+        {
+            var position = source.Position;
+            try
+            {
+                source.Position = offset;
+                await source.ReadExactlyAsync(buffer, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                source.Position = position;
+            }
+        }, cancellationToken, maximumResourceBytes, maximumFrameReads);
+    }
+
     /// <summary>Extracts the first usable icon group as an ICO file from a bounded Windows PE source.</summary>
     public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
         long length, Func<long, int, Stream> openRange, CancellationToken cancellationToken = default)

@@ -117,4 +117,19 @@ public sealed class FileIconResolverTests
 
         Assert.Null(icon);
     }
+    [Fact]
+    public async Task ExtractExecutableIconAsync_PreservesTheCallerOwnedStreamPosition()
+    {
+        using var source = new MemoryStream(new byte[128]);
+        source.Position = 37;
+        Assert.Null(await FileIconResolver.ExtractExecutableIconAsync(source));
+        Assert.Equal(37, source.Position);
+        Assert.True(source.CanRead);
+        await foreach (var frame in FileIconResolver.ExtractExecutableIconFramesAsync(source, 4096, 1))
+        {
+            Assert.Fail("A non-executable stream must not contain icon frames.");
+        }
+        Assert.Equal(37, source.Position);
+        Assert.True(source.CanSeek);
+    }
 }
