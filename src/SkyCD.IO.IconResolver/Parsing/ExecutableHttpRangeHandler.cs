@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.IO.IconResolver.Exceptions;
@@ -29,6 +30,18 @@ internal sealed class ExecutableHttpRangeHandler(HttpClient client) : HttpMessag
             return metadata;
         }
 
+        var (range, byteCount) = ValidatePartialResponse(request, response);
+        var bytes = new byte[byteCount];
+        using var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await body.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+        var partial = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(bytes) };
+        partial.Content.Headers.ContentRange = range;
+        return partial;
+    }
+
+    private (ContentRangeHeaderValue Range, int ByteCount) ValidatePartialResponse(
+        HttpRequestMessage request, HttpResponseMessage response)
+    {
         var requested = request.Headers.Range?.Ranges.SingleOrDefault();
         var actual = response.Content.Headers.ContentRange;
         if (response.StatusCode != HttpStatusCode.PartialContent || requested?.From is not long start ||
@@ -40,11 +53,6 @@ internal sealed class ExecutableHttpRangeHandler(HttpClient client) : HttpMessag
             throw new ExecutableInvalidHttpRangeResponseException();
         }
 
-        var bytes = new byte[checked((int)(end - start + 1))];
-        using var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await body.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
-        var partial = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(bytes) };
-        partial.Content.Headers.ContentRange = actual;
-        return partial;
+        return (actual, checked((int)(end - start + 1)));
     }
 }
