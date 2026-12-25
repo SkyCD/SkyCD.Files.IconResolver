@@ -39,11 +39,15 @@ internal sealed class ExecutableHttpRangeHandler(HttpClient client) : HttpMessag
         return partial;
     }
 
-    private static long GetHeadContentLength(HttpRequestMessage request, HttpResponseMessage response) =>
-        request.Method == HttpMethod.Head && response.IsSuccessStatusCode &&
-        response.Content.Headers.ContentLength is > 0 and var contentLength
-            ? contentLength
-            : 0;
+    private static long GetHeadContentLength(HttpRequestMessage request, HttpResponseMessage response)
+    {
+        if (request.Method != HttpMethod.Head || !response.IsSuccessStatusCode)
+        {
+            return 0;
+        }
+
+        return response.Content.Headers.ContentLength.GetValueOrDefault();
+    }
 
     private (ContentRangeHeaderValue Range, int ByteCount) ValidatePartialResponse(
         HttpRequestMessage request, HttpResponseMessage response)
