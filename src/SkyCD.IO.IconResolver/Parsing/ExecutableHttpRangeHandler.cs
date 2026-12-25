@@ -21,8 +21,7 @@ internal sealed class ExecutableHttpRangeHandler(HttpClient client) : HttpMessag
         forwarded.Headers.AcceptEncoding.ParseAdd("identity");
         using var response = await client.SendAsync(forwarded, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        if (request.Method == HttpMethod.Head && response.IsSuccessStatusCode &&
-            response.Content.Headers.ContentLength is > 0 and var contentLength)
+        if (GetHeadContentLength(request, response) is long contentLength)
         {
             length = contentLength;
             var metadata = new HttpResponseMessage(response.StatusCode) { Content = new ByteArrayContent([]) };
@@ -38,6 +37,12 @@ internal sealed class ExecutableHttpRangeHandler(HttpClient client) : HttpMessag
         partial.Content.Headers.ContentRange = range;
         return partial;
     }
+
+    private static long? GetHeadContentLength(HttpRequestMessage request, HttpResponseMessage response) =>
+        request.Method == HttpMethod.Head && response.IsSuccessStatusCode &&
+        response.Content.Headers.ContentLength is > 0 and var contentLength
+            ? contentLength
+            : null;
 
     private (ContentRangeHeaderValue Range, int ByteCount) ValidatePartialResponse(
         HttpRequestMessage request, HttpResponseMessage response)
