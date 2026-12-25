@@ -29,6 +29,11 @@
         "resolved": "4.0.1",
         "contentHash": "8CoAaZkniVekR1ycJyxn+hOz+6ZQCDPcoIsIs6ujd4WyFcBMlxGNU15Qb8Uxd4iO4UmOuETb0M6vzBbwX/mfLA=="
       },
+      "Espresso3389.HttpStream": {
+        "type": "Transitive",
+        "resolved": "2.0.76",
+        "contentHash": "/ba8Z8IWWWIgiQnzraOM/wn9bNMnlawz1odJgxcC/l6BM13axLfKhbrA9eesXxTCHBxDKUTgw93T41J4nLCkPQ=="
+      },
       "GirCore.Gio-2.0": {
         "type": "Transitive",
         "resolved": "0.8.1",
@@ -215,6 +220,7 @@
       "skycd.io.iconresolver": {
         "type": "Project",
         "dependencies": {
+          "Espresso3389.HttpStream": "[2.0.76, )",
           "GirCore.Gio-2.0": "[0.8.1, )",
           "SkyCD.IO.FileSystem": "[1.7.0, )",
           "Vanara.PInvoke.Shell32": "[5.0.8, )"

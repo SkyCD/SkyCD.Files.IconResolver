@@ -87,7 +87,7 @@ await foreach (ResolvedIcon frame in FileIconResolver.ExtractExecutableIconFrame
 - On Linux the provider asks GIO for the default application of the guessed content type and falls back to icon-name maps and the theme inheritance chain; SKYCD\_ICON\_THEME overrides the theme name.
 
 
-The executable extraction methods also accept caller-owned readable, seekable streams, including remote range-backed streams. They preserve the source position after reads and leave the stream open. For remote files, supply a `SkyCD.IO.FileSystem.HttpRangeStream` from SkyCD.IO.FileSystem 1.8.0 or later to the same API.
+The executable extraction methods also accept caller-owned readable, seekable streams, including remote range-backed streams. They preserve the source position after reads and leave the stream open. For HTTP sources, pass an `HttpClient` and a URI to the frame overload. It uses Espresso3389.HttpStream and rejects full-file responses.
 
 ```csharp
 await using var source = File.OpenRead("example.exe");

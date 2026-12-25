@@ -2,6 +2,12 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Espresso3389.HttpStream": {
+        "type": "Direct",
+        "requested": "[2.0.76, )",
+        "resolved": "2.0.76",
+        "contentHash": "/ba8Z8IWWWIgiQnzraOM/wn9bNMnlawz1odJgxcC/l6BM13axLfKhbrA9eesXxTCHBxDKUTgw93T41J4nLCkPQ=="
+      },
       "GirCore.Gio-2.0": {
         "type": "Direct",
         "requested": "[0.8.1, )",

@@ -118,6 +118,28 @@ public static class FileIconResolver
         return ExtractFromStream(source, cancellationToken, maximumResourceBytes, maximumFrameReads);
     }
 
+    /// <summary>Extracts icon frames over HTTP byte ranges and rejects full-file responses.</summary>
+    /// <remarks>The caller owns the client, including its redirect and authentication policy.</remarks>
+    public static async IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconFramesAsync(
+        System.Net.Http.HttpClient client, Uri address, int maximumResourceBytes, int maximumFrameReads,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(address);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumResourceBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumFrameReads);
+
+        using var guardedClient = new System.Net.Http.HttpClient(new ExecutableHttpRangeHandler(client));
+        using var cache = new MemoryStream();
+        using var source = await Espresso3389.HttpStream.HttpStream.CreateAsync(
+            address, cache, false, 4096, null, guardedClient, cancellationToken).ConfigureAwait(false);
+        await foreach (var frame in ExtractExecutableIconFramesAsync(
+            source, maximumResourceBytes, maximumFrameReads, cancellationToken).ConfigureAwait(false))
+        {
+            yield return frame;
+        }
+    }
+
     private static IAsyncEnumerable<ResolvedIcon> ExtractFromStream(Stream source, CancellationToken cancellationToken,
         int maximumResourceBytes = int.MaxValue, int? maximumFrameReads = null)
     {
