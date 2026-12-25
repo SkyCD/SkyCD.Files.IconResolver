@@ -19,6 +19,14 @@ public sealed class ExecutableHttpTests
         await Assert.ThrowsAsync<HttpRequestException>(async () => { await frames.MoveNextAsync(); });
     }
 
+    [Fact]
+    public async Task HttpIconGroupExtractionRejectsAFullResponse()
+    {
+        using var client = new HttpClient(new FullResponse());
+        await Assert.ThrowsAsync<HttpRequestException>(() => FileIconResolver.ExtractExecutableIconAsync(
+            client, new Uri("https://example.test/installer.exe")));
+    }
+
     private sealed class FullResponse : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
