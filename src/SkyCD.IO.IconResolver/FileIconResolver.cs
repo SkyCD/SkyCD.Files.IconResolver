@@ -168,7 +168,7 @@ public static class FileIconResolver
         ArgumentNullException.ThrowIfNull(source);
         if (!source.CanRead || !source.CanSeek)
         {
-            throw new NotSupportedException("Executable icon extraction requires a readable, seekable stream.");
+            throw new ExecutableUnsupportedStreamException();
         }
 
         return ExtractExecutableIconsCoreAsync(source.Length, async (offset, buffer, token) =>
