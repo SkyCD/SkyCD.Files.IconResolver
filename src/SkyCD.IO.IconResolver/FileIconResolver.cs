@@ -120,12 +120,13 @@ public static class FileIconResolver
         return ExtractFromStream(source, cancellationToken, maximumResourceBytes, maximumFrameReads);
     }
 
-    private static readonly HttpClient DefaultExecutableHttpClient = new(new HttpClientHandler { UseCookies = false });
-
-    /// <summary>Extracts the first usable icon group from an HTTP URL using a shared client.</summary>
-    public static Task<ResolvedIcon?> ExtractExecutableIconAsync(
-        Uri address, CancellationToken cancellationToken = default) =>
-        ExtractExecutableIconAsync(DefaultExecutableHttpClient, address, cancellationToken);
+    /// <summary>Extracts the first usable icon group from an HTTP URL.</summary>
+    public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
+        Uri address, CancellationToken cancellationToken = default)
+    {
+        using var client = new HttpClient(new HttpClientHandler { UseCookies = false });
+        return await ExtractExecutableIconAsync(client, address, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>Extracts the first usable icon group from an HTTP URL using byte ranges.</summary>
     /// <remarks>The caller owns the client, including its redirect and authentication policy.</remarks>
