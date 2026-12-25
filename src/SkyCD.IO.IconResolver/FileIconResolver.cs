@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using FsPath = SkyCD.IO.FileSystem.Path;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -128,16 +129,9 @@ public static class FileIconResolver
 
     /// <summary>Extracts the first usable icon group from an HTTP URL using byte ranges.</summary>
     /// <remarks>The caller owns the client, including its redirect and authentication policy.</remarks>
-    public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
-        HttpClient client, Uri address, CancellationToken cancellationToken = default)
-    {
-        await foreach (var icon in ExtractFromHttpAsync(client, address, cancellationToken).ConfigureAwait(false))
-        {
-            return icon;
-        }
-
-        return null;
-    }
+    public static Task<ResolvedIcon?> ExtractExecutableIconAsync(
+        HttpClient client, Uri address, CancellationToken cancellationToken = default) =>
+        ExtractFromHttpAsync(client, address, cancellationToken).FirstOrDefaultAsync(cancellationToken).AsTask();
 
     /// <summary>Extracts icon frames over HTTP byte ranges and rejects full-file responses.</summary>
     /// <remarks>The caller owns the client, including its redirect and authentication policy.</remarks>
