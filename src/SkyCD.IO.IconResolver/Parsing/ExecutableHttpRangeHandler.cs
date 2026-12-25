@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using SkyCD.IO.IconResolver.Exceptions;
 
 namespace SkyCD.IO.IconResolver.Parsing;
 
@@ -36,7 +37,7 @@ internal sealed class ExecutableHttpRangeHandler(HttpClient client) : HttpMessag
             response.Content.Headers.ContentLength != end - start + 1 ||
             response.Content.Headers.ContentEncoding.Count != 0)
         {
-            throw new HttpRequestException("The executable server did not return the requested partial response.");
+            throw new ExecutableInvalidHttpRangeResponseException();
         }
 
         var bytes = new byte[checked((int)(end - start + 1))];
