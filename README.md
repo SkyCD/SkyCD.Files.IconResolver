@@ -86,6 +86,18 @@ await foreach (ResolvedIcon frame in FileIconResolver.ExtractExecutableIconFrame
 - Independent limits also apply: a resource above 16 MiB is ignored, the frames collected for one group total at most 4 MiB, and the header probe reads a 64-byte window.
 - On Linux the provider asks GIO for the default application of the guessed content type and falls back to icon-name maps and the theme inheritance chain; SKYCD\_ICON\_THEME overrides the theme name.
 
+
+The executable extraction methods also accept caller-owned readable, seekable streams, including remote range-backed streams. They preserve the source position after reads and leave the stream open. For HTTP sources, pass an `HttpClient` and a URI to the frame overload. It uses Espresso3389.HttpStream and rejects full-file responses.
+
+```csharp
+await using var source = File.OpenRead("example.exe");
+await foreach (ResolvedIcon frame in FileIconResolver.ExtractExecutableIconFramesAsync(
+    source, maximumResourceBytes: 16 * 1024, maximumFrameReads: 1))
+{
+    Console.WriteLine(frame.Data.Length);
+}
+```
+
 ## Testing & Quality
 
 ```sh

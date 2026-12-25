@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using FsPath = SkyCD.IO.FileSystem.Path;
 using System.IO;
+using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
@@ -87,6 +89,101 @@ public static class FileIconResolver
             offset += count;
             buffer = buffer[count..];
         }
+    }
+
+    /// <summary>Extracts the first usable icon group as ICO bytes from a readable, seekable stream.</summary>
+    /// <remarks>The stream remains open and its original position is preserved.</remarks>
+    public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
+        Stream source, CancellationToken cancellationToken = default)
+    {
+        await foreach (var icon in ExtractExecutableIconsAsync(source, cancellationToken).ConfigureAwait(false))
+        {
+            return icon;
+        }
+
+        return null;
+    }
+
+    /// <summary>Enumerates icon groups from a readable, seekable stream without taking ownership of it.</summary>
+    public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconsAsync(
+        Stream source, CancellationToken cancellationToken = default) =>
+        ExtractFromStream(source, cancellationToken);
+
+    /// <summary>Lazily extracts bounded single-frame ICOs from a readable, seekable stream.</summary>
+    /// <remarks>The caller owns the stream. Its original position is preserved after every read.</remarks>
+    public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconFramesAsync(
+        Stream source, int maximumResourceBytes, int maximumFrameReads,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumResourceBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumFrameReads);
+        return ExtractFromStream(source, cancellationToken, maximumResourceBytes, maximumFrameReads);
+    }
+
+    /// <summary>Extracts the first usable icon group from an HTTP URL.</summary>
+    public static async Task<ResolvedIcon?> ExtractExecutableIconAsync(
+        Uri address, CancellationToken cancellationToken = default)
+    {
+        using var client = new HttpClient(new HttpClientHandler { UseCookies = false });
+        return await ExtractExecutableIconAsync(client, address, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Extracts the first usable icon group from an HTTP URL using byte ranges.</summary>
+    /// <remarks>The caller owns the client, including its redirect and authentication policy.</remarks>
+    public static Task<ResolvedIcon?> ExtractExecutableIconAsync(
+        HttpClient client, Uri address, CancellationToken cancellationToken = default) =>
+        ExtractFromHttpAsync(client, address, cancellationToken).FirstOrDefaultAsync(cancellationToken).AsTask();
+
+    /// <summary>Extracts icon frames over HTTP byte ranges and rejects full-file responses.</summary>
+    /// <remarks>The caller owns the client, including its redirect and authentication policy.</remarks>
+    public static IAsyncEnumerable<ResolvedIcon> ExtractExecutableIconFramesAsync(
+        HttpClient client, Uri address, int maximumResourceBytes, int maximumFrameReads,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumResourceBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumFrameReads);
+        return ExtractFromHttpAsync(client, address, cancellationToken, maximumResourceBytes, maximumFrameReads);
+    }
+
+    private static async IAsyncEnumerable<ResolvedIcon> ExtractFromHttpAsync(
+        HttpClient client, Uri address, [EnumeratorCancellation] CancellationToken cancellationToken,
+        int maximumResourceBytes = int.MaxValue, int? maximumFrameReads = null)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(address);
+        using var guardedClient = new HttpClient(new ExecutableHttpRangeHandler(client));
+        using var cache = new MemoryStream();
+        using var source = await Espresso3389.HttpStream.HttpStream.CreateAsync(
+            address, cache, false, 4096, null, guardedClient, cancellationToken).ConfigureAwait(false);
+        await foreach (var icon in ExtractFromStream(
+            source, cancellationToken, maximumResourceBytes, maximumFrameReads).ConfigureAwait(false))
+        {
+            yield return icon;
+        }
+    }
+
+    private static IAsyncEnumerable<ResolvedIcon> ExtractFromStream(Stream source, CancellationToken cancellationToken,
+        int maximumResourceBytes = int.MaxValue, int? maximumFrameReads = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!source.CanRead || !source.CanSeek)
+        {
+            throw new ExecutableUnsupportedStreamException();
+        }
+
+        return ExtractExecutableIconsCoreAsync(source.Length, async (offset, buffer, token) =>
+        {
+            var position = source.Position;
+            try
+            {
+                source.Position = offset;
+                await source.ReadExactlyAsync(buffer, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                source.Position = position;
+            }
+        }, cancellationToken, maximumResourceBytes, maximumFrameReads);
     }
 
     /// <summary>Extracts the first usable icon group as an ICO file from a bounded Windows PE source.</summary>
